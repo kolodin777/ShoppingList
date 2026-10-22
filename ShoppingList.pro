@@ -1,0 +1,5 @@
+QT += widgets sql network concurrent
+CONFIG += c++17
+TARGET = ShoppingList
+INCLUDEPATH += src
+SOURCES += src/main.cpp
