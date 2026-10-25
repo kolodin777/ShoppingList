@@ -14,5 +14,11 @@ int main(int argc, char **argv) {
     clock->setText(QTime::currentTime().toString("HH:mm"));
   });
   timer.start(1000);
+  auto body = new QWidget(&w);
+  w.setCentralWidget(body);
+  auto layout = new QVBoxLayout(body);
+  auto search = new QLineEdit;
+  search->setPlaceholderText("Поиск товаров");
+  layout->addWidget(search);
 
 w.show();return app.exec();}
