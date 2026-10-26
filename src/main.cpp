@@ -20,5 +20,8 @@ int main(int argc, char **argv) {
   auto search = new QLineEdit;
   search->setPlaceholderText("Поиск товаров");
   layout->addWidget(search);
+  auto table = new QTableView;
+  table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  layout->addWidget(table);
 
 w.show();return app.exec();}
