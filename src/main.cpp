@@ -23,5 +23,5 @@ int main(int argc, char **argv) {
   auto table = new QTableView;
   table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
   layout->addWidget(table);
-
+QFormLayout form;QLineEdit name,category;QSpinBox count;count.setMinimum(1);form.addRow("Товар",&name);form.addRow("Категория",&category);form.addRow("Количество",&count);QPushButton add("Добавить");form.addRow(&add);layout->insertLayout(0,&form);
 w.show();return app.exec();}
