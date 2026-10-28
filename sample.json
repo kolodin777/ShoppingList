@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Молоко",
+    "category": "Молочные продукты",
+    "quantity": 1,
+    "bought": false
+  },
+  {
+    "name": "Кефир",
+    "category": "Молочные продукты",
+    "quantity": 2,
+    "bought": true
+  },
+  {
+    "name": "Яблоки",
+    "category": "Фрукты",
+    "quantity": 3,
+    "bought": false
+  },
+  {
+    "name": "Бананы",
+    "category": "Фрукты",
+    "quantity": 1,
+    "bought": false
+  },
+  {
+    "name": "Хлеб",
+    "category": "Выпечка",
+    "quantity": 2,
+    "bought": true
+  },
+  {
+    "name": "Булочки",
+    "category": "Выпечка",
+    "quantity": 3,
+    "bought": false
+  }
+]
