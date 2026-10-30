@@ -30,5 +30,5 @@ insert("Яблоки","Фрукты",3);
 insert("Бананы","Фрукты",1);
 insert("Хлеб","Выпечка",2);
 insert("Булочки","Выпечка",3);
-
+QObject::connect(&add,&QPushButton::clicked,[&]{if(!name.text().trimmed().isEmpty()&&!category.text().trimmed().isEmpty())insert(name.text(),category.text(),count.value());});QObject::connect(bar->actions().first(),&QAction::triggered,&add,&QPushButton::click);auto del=bar->addAction("Удалить");del->setShortcut(QKeySequence("Ctrl+D"));bar->actions().first()->setShortcut(QKeySequence("Ctrl+N"));QObject::connect(del,&QAction::triggered,[&]{int i=table->currentIndex().row();if(i>=0&&QMessageBox::question(&w,"Удаление","Удалить товар?")==QMessageBox::Yes)model.removeRow(i);});
 w.show();return app.exec();}
