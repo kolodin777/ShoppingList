@@ -1,3 +1,4 @@
+#include "windows/editor.h"
 #include <QtWidgets>
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
@@ -30,5 +31,5 @@ insert("Яблоки","Фрукты",3);
 insert("Бананы","Фрукты",1);
 insert("Хлеб","Выпечка",2);
 insert("Булочки","Выпечка",3);
-QObject::connect(&add,&QPushButton::clicked,[&]{if(!name.text().trimmed().isEmpty()&&!category.text().trimmed().isEmpty())insert(name.text(),category.text(),count.value());});QObject::connect(bar->actions().first(),&QAction::triggered,&add,&QPushButton::click);auto del=bar->addAction("Удалить");del->setShortcut(QKeySequence("Ctrl+D"));bar->actions().first()->setShortcut(QKeySequence("Ctrl+N"));QObject::connect(del,&QAction::triggered,[&]{int i=table->currentIndex().row();if(i>=0&&QMessageBox::question(&w,"Удаление","Удалить товар?")==QMessageBox::Yes)model.removeRow(i);});
+QObject::connect(&add,&QPushButton::clicked,[&]{if(!name.text().trimmed().isEmpty()&&!category.text().trimmed().isEmpty())insert(name.text(),category.text(),count.value());});QObject::connect(bar->actions().first(),&QAction::triggered,&add,&QPushButton::click);auto del=bar->addAction("Удалить");del->setShortcut(QKeySequence("Ctrl+D"));bar->actions().first()->setShortcut(QKeySequence("Ctrl+N"));QObject::connect(del,&QAction::triggered,[&]{int i=table->currentIndex().row();if(i>=0&&QMessageBox::question(&w,"Удаление","Удалить товар?")==QMessageBox::Yes)model.removeRow(i);});table->setEditTriggers(QAbstractItemView::NoEditTriggers);auto modify=bar->addAction("Изменить");QObject::connect(modify,&QAction::triggered,[&]{int i=table->currentIndex().row();if(i<0)return;Item x{model.item(i,0)->text(),model.item(i,1)->text(),model.item(i,2)->text().toInt(),false};if(editItem(&w,x)){model.item(i,0)->setText(x.name);model.item(i,1)->setText(x.category);model.item(i,2)->setText(QString::number(x.quantity));}});
 w.show();return app.exec();}
