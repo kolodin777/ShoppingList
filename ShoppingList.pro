@@ -1,6 +1,7 @@
 QT       += core gui widgets
 CONFIG   += c++17 console
-TARGET = ShoppingList
+CONFIG   -= app_bundle
+TARGET   = ShoppingList
 TEMPLATE = app
 
 SOURCES += \

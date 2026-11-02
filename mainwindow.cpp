@@ -1,4 +1,6 @@
 #include "mainwindow.h"
+#include "widgets.h"
+
 #include <QDebug>
 #include <QGroupBox>
 #include <QScrollArea>
@@ -8,6 +10,7 @@
 #include <QCheckBox>
 #include <QIntValidator>
 #include <QFont>
+#include <QMap>
 
 MainWindow::MainWindow(QWidget *parent)
     : QWidget(parent)
@@ -30,6 +33,7 @@ void MainWindow::setupUi()
 
     // --- Панель ввода ---
     auto *inputRow = new QHBoxLayout();
+
     m_nameEdit = new LogLineEdit(this);
     m_nameEdit->setPlaceholderText("Название товара");
     inputRow->addWidget(m_nameEdit.data(), 3);
@@ -45,9 +49,10 @@ void MainWindow::setupUi()
 
     m_addButton = new LogButton("Добавить", this);
     inputRow->addWidget(m_addButton.data());
+
     m_rootLayout->addLayout(inputRow);
 
-    // --- CRUD Кнопки ---
+    // --- CRUD-кнопки ---
     auto *crudRow = new QHBoxLayout();
     m_deleteButton = new LogButton("Удалить выбранное", this);
     crudRow->addWidget(m_deleteButton.data());
@@ -88,14 +93,21 @@ void MainWindow::setupUi()
     // --- Соединения ---
     m_blinkTimer = new QTimer(this);
     m_blinkTimer->setInterval(500);
-    m_timerConn = connect(m_blinkTimer, &QTimer::timeout, this, &MainWindow::onTimerTimeout);
+    m_timerConn = connect(m_blinkTimer, &QTimer::timeout,
+                          this, &MainWindow::onTimerTimeout);
 
-    connect(m_addButton.data(), &QPushButton::clicked, this, &MainWindow::addItem);
-    connect(m_deleteButton.data(), &QPushButton::clicked, this, &MainWindow::removeSelectedItem);
-    connect(m_toggleButton.data(), &QPushButton::clicked, this, &MainWindow::togglePurchased);
-    connect(m_blinkStartButton.data(), &QPushButton::clicked, this, &MainWindow::startTimerBlink);
-    connect(m_blinkStopButton.data(), &QPushButton::clicked, this, &MainWindow::stopTimerBlink);
-    connect(m_switchHandlerButton.data(), &QPushButton::clicked, this, &MainWindow::switchHandlerMode);
+    connect(m_addButton.data(),            &QPushButton::clicked,
+            this, &MainWindow::addItem);
+    connect(m_deleteButton.data(),         &QPushButton::clicked,
+            this, &MainWindow::removeSelectedItem);
+    connect(m_toggleButton.data(),         &QPushButton::clicked,
+            this, &MainWindow::togglePurchased);
+    connect(m_blinkStartButton.data(),     &QPushButton::clicked,
+            this, &MainWindow::startTimerBlink);
+    connect(m_blinkStopButton.data(),      &QPushButton::clicked,
+            this, &MainWindow::stopTimerBlink);
+    connect(m_switchHandlerButton.data(),  &QPushButton::clicked,
+            this, &MainWindow::switchHandlerMode);
 
     connect(m_clickLabel.data(), &ClickableLabel::clicked, this, [this]() {
         qDebug() << "[LAMBDA] clicked() от ClickableLabel";
@@ -105,10 +117,10 @@ void MainWindow::setupUi()
 
 void MainWindow::setStatus(const QString &text)
 {
-    if (!m_status.isNull()) m_status->setText(text);
+    if (!m_status.isNull())
+        m_status->setText(text);
 }
 
-// --- CREATE ---
 void MainWindow::addItem()
 {
     const QString name = m_nameEdit->text().trimmed();
@@ -128,61 +140,60 @@ void MainWindow::addItem()
     setStatus(QString("Добавлено: %1 × %2").arg(name).arg(qty));
 }
 
-// --- DELETE ---
 void MainWindow::removeSelectedItem()
 {
     if (m_groupLayout.isNull()) return;
 
     for (QCheckBox *cb : m_groupLayout->findChildren<QCheckBox*>()) {
-        if (cb->isChecked()) {
-            const int idx = cb->property("itemIndex").toInt();
-            if (idx >= 0 && idx < m_items.size()) {
-                qDebug() << "[DELETE] Товар:" << m_items[idx].name;
-                m_items.removeAt(idx);
-                rebuildGroupedView();
-                setStatus("Товар удалён.");
-                return;
-            }
+        if (!cb->isChecked()) continue;
+
+        const int idx = cb->property("itemIndex").toInt();
+        if (idx >= 0 && idx < m_items.size()) {
+            qDebug() << "[DELETE] Товар:" << m_items[idx].name;
+            m_items.removeAt(idx);
+            rebuildGroupedView();
+            setStatus("Товар удалён.");
+            return;
         }
     }
     setStatus("Не выбран товар для удаления (отметьте чекбокс).");
 }
 
-// --- UPDATE ---
 void MainWindow::togglePurchased()
 {
     if (m_groupLayout.isNull()) return;
 
     for (QCheckBox *cb : m_groupLayout->findChildren<QCheckBox*>()) {
-        if (cb->isChecked()) {
-            const int idx = cb->property("itemIndex").toInt();
-            if (idx >= 0 && idx < m_items.size()) {
-                m_items[idx].purchased = !m_items[idx].purchased;
-                qDebug() << "[UPDATE] Товар:" << m_items[idx].name << "куплено:" << m_items[idx].purchased;
-                rebuildGroupedView();
-                setStatus(m_items[idx].purchased ? "Отмечено как куплено." : "Снята отметка.");
-                return;
-            }
+        if (!cb->isChecked()) continue;
+
+        const int idx = cb->property("itemIndex").toInt();
+        if (idx >= 0 && idx < m_items.size()) {
+            m_items[idx].purchased = !m_items[idx].purchased;
+            qDebug() << "[UPDATE] Товар:" << m_items[idx].name
+                     << "куплено:" << m_items[idx].purchased;
+            rebuildGroupedView();
+            setStatus(m_items[idx].purchased ? "Отмечено как куплено."
+                                             : "Снята отметка.");
+            return;
         }
     }
     setStatus("Не выбран товар для отметки (отметьте чекбокс).");
 }
 
-// --- READ ---
 void MainWindow::rebuildGroupedView()
 {
     if (m_groupLayout.isNull()) return;
 
     QLayoutItem *child;
     while ((child = m_groupLayout->takeAt(0)) != nullptr) {
-        if (child->widget()) child->widget()->deleteLater();
+        if (child->widget())
+            child->widget()->deleteLater();
         delete child;
     }
 
     QMap<QString, QList<int>> groups;
-    for (int i = 0; i < m_items.size(); ++i) {
+    for (int i = 0; i < m_items.size(); ++i)
         groups[m_items[i].category].append(i);
-    }
 
     for (auto it = groups.constBegin(); it != groups.constEnd(); ++it) {
         auto *box = new QGroupBox(it.key(), this);
@@ -190,11 +201,17 @@ void MainWindow::rebuildGroupedView()
 
         for (int idx : it.value()) {
             const ShoppingItem &item = m_items[idx];
-            auto *row = new QCheckBox(QString("%1 × %2%3").arg(item.name).arg(item.quantity).arg(item.purchased ? "  ✔ куплено" : ""), box);
+            auto *row = new QCheckBox(
+                QString("%1 × %2%3")
+                    .arg(item.name)
+                    .arg(item.quantity)
+                    .arg(item.purchased ? "  ✔ куплено" : ""),
+                box);
             row->setProperty("itemIndex", idx);
 
-            connect(row, &QCheckBox::toggled, this, [this, idx](bool checked) {
-                if (checked) qDebug() << "[CONNECT] Выбран товар idx =" << idx;
+            connect(row, &QCheckBox::toggled, this, [idx](bool checked) {
+                if (checked)
+                    qDebug() << "[CONNECT] Выбран товар idx =" << idx;
             });
 
             if (item.purchased) {
@@ -208,7 +225,6 @@ void MainWindow::rebuildGroupedView()
     }
 }
 
-// --- Таймер ---
 void MainWindow::startTimerBlink()
 {
     if (m_blinkTimer->isActive()) return;
@@ -227,12 +243,13 @@ void MainWindow::stopTimerBlink()
 
 void MainWindow::onTimerTimeout()
 {
-    static bool on = false;
-    on = !on;
+    m_blinkOn = !m_blinkOn;
     if (m_status) {
-        m_status->setStyleSheet(on ? "background:#ffe082; padding:4px;" : "background:#c8e6c9; padding:4px;");
+        m_status->setStyleSheet(m_blinkOn
+                                    ? "background:#ffe082; padding:4px;"
+                                    : "background:#c8e6c9; padding:4px;");
     }
-    qDebug() << "[TIMEOUT] on =" << on;
+    qDebug() << "[TIMEOUT] on =" << m_blinkOn;
 }
 
 void MainWindow::switchHandlerMode()
@@ -241,17 +258,21 @@ void MainWindow::switchHandlerMode()
     qDebug() << "[DISCONNECT] Старое соединение разорвано";
 
     if (m_timerHandlerModeA) {
+        m_modeACounter = 0;
         m_timerConn = connect(m_blinkTimer, &QTimer::timeout, this, [this]() {
-            static int counter = 0; ++counter;
-            qDebug() << "[LAMBDA-A] timeout(), счётчик =" << counter;
-            if (m_status) m_status->setText(QString("Режим A: timeout #%1").arg(counter));
+            ++m_modeACounter;
+            qDebug() << "[LAMBDA-A] timeout(), счётчик =" << m_modeACounter;
+            if (m_status)
+                m_status->setText(QString("Режим A: timeout #%1").arg(m_modeACounter));
         });
         setStatus("Обработчик: Режим A.");
     } else {
+        m_modeBCounter = 0;
         m_timerConn = connect(m_blinkTimer, &QTimer::timeout, this, [this]() {
-            static int counter = 0; ++counter;
-            qDebug() << "[LAMBDA-B] timeout(), счётчик =" << counter;
-            if (m_status) m_status->setText(QString("Режим B: timeout #%1").arg(counter));
+            ++m_modeBCounter;
+            qDebug() << "[LAMBDA-B] timeout(), счётчик =" << m_modeBCounter;
+            if (m_status)
+                m_status->setText(QString("Режим B: timeout #%1").arg(m_modeBCounter));
         });
         setStatus("Обработчик: Режим B.");
     }

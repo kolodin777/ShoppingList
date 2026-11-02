@@ -33,16 +33,16 @@ private slots:
     void switchHandlerMode();
 
 private:
+    struct ShoppingItem {
+        QString name;
+        int     quantity = 0;
+        QString category;
+        bool    purchased = false;
+    };
+
     void setupUi();
     void setStatus(const QString &text);
     void rebuildGroupedView();
-
-    struct ShoppingItem {
-        QString name;
-        int quantity;
-        QString category;
-        bool purchased;
-    };
 
     QList<ShoppingItem> m_items;
 
@@ -50,19 +50,24 @@ private:
     QMetaObject::Connection m_timerConn;
     bool m_timerHandlerModeA = true;
 
+    // Переменные для таймера (вместо static)
+    bool m_blinkOn           = false;
+    int  m_modeACounter      = 0;
+    int  m_modeBCounter      = 0;
+
     QPointer<QVBoxLayout> m_rootLayout;
     QPointer<QVBoxLayout> m_groupLayout;
     QPointer<LogLineEdit> m_nameEdit;
     QPointer<LogLineEdit> m_qtyEdit;
-    QPointer<QComboBox> m_categoryCombo;
-    QPointer<LogButton> m_addButton;
-    QPointer<LogButton> m_deleteButton;
-    QPointer<LogButton> m_toggleButton;
-    QPointer<LogButton> m_blinkStartButton;
-    QPointer<LogButton> m_blinkStopButton;
-    QPointer<LogButton> m_switchHandlerButton;
+    QPointer<QComboBox>   m_categoryCombo;
+    QPointer<LogButton>   m_addButton;
+    QPointer<LogButton>   m_deleteButton;
+    QPointer<LogButton>   m_toggleButton;
+    QPointer<LogButton>   m_blinkStartButton;
+    QPointer<LogButton>   m_blinkStopButton;
+    QPointer<LogButton>   m_switchHandlerButton;
     QPointer<ClickableLabel> m_clickLabel;
-    QPointer<QLabel> m_status;
+    QPointer<QLabel>      m_status;
 };
 
 #endif // MAINWINDOW_H
