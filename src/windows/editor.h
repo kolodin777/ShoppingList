@@ -55,7 +55,11 @@ inline bool editItem(QWidget *parent, Item &x) {
   QObject::connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
   QObject::connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
   d.setMinimumWidth(350);
-
+  QPropertyAnimation fade(&d, "windowOpacity");
+  fade.setDuration(190);
+  fade.setStartValue(0.15);
+  fade.setEndValue(1.0);
+  fade.start();
   if (!d.exec())
     return false;
   x = {name.text().trimmed(), category.text().trimmed(), count.value(),
