@@ -1,0 +1,8 @@
+QWidget{background:%1;color:%2;font-size:14px;}
+QLineEdit,QComboBox,QSpinBox,QPushButton,QToolButton{padding:7px;border:1px solid #81958e;border-radius:6px;}
+QToolButton:hover,QPushButton:hover{background:#16785f;color:white;}
+QTableView{background:%3;alternate-background-color:%1;selection-background-color:#15765e;selection-color:white;border:0;}
+QHeaderView::section{background:#165345;color:white;padding:9px;border:none;}
+QToolBar{spacing:6px;padding:8px;border:none;}
+QMenu::item:selected{background:#15765e;color:white;}
+QPushButton:disabled{color:#86938d;}

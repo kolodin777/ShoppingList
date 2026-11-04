@@ -3,3 +3,4 @@ CONFIG += c++17
 TARGET = ShoppingList
 INCLUDEPATH += src
 SOURCES += src/main.cpp
+RESOURCES += resources/resources.qrc
