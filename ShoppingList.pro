@@ -4,3 +4,4 @@ TARGET = ShoppingList
 INCLUDEPATH += src
 SOURCES += src/main.cpp
 RESOURCES += resources/resources.qrc
+SOURCES += src/storage/dbmanager.cpp src/windows/mainwindow.cpp
