@@ -1,3 +1,5 @@
+#include "network/udpsync.h"
+#include "api/rateclient.h"
 #include "editor.h"
 #include "mainwindow.h"
 #include <QtNetwork>
@@ -286,6 +288,26 @@ int runWindow(QApplication &app){
       error(out.errorString());
     else
       notify("Экспорт завершён");
+  });
+  QNetworkAccessManager manager;
+  net->addAction("Курс доллара", &w, [&] { requestRate(manager, rate); });
+  net->addAction("Открыть второй список", &w, [&] {
+    QProcess::startDetached(app.applicationFilePath(), QStringList{"--second"});
+  });
+  net->addAction("Передать список по UDP", &w, [&] {
+    auto bytes = snapshot(items);
+    if (items.rowCount()==0 || !sendList(socket,port,bytes))
+      error(
+          "Проверьте порт и размер списка (1–60 000 байт, минимум один товар)");
+    else
+      notify("Пакет отправлен. Подтвердите приём во втором окне.");
+  });
+  QObject::connect(&socket, &QUdpSocket::readyRead, &w, [&] {
+    while (socket.hasPendingDatagrams()) {
+      auto packet = socket.receiveDatagram();
+      if (packet.senderPort() + port == 90943)
+        receive({}, packet.data());
+    }
   });
   if (test) {
     Item x{"Молоко", "Напитки", 2, false};
