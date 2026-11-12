@@ -1,2 +1,5 @@
 #include "windows/mainwindow.h"
-int main(int argc,char **argv){QApplication app(argc,argv);return runWindow(app);}
+int main(int argc, char **argv) {
+  QApplication app(argc, argv);
+  return runWindow(app);
+}

@@ -1,12 +1,12 @@
-#include "network/udpsync.h"
+#include "mainwindow.h"
 #include "api/rateclient.h"
 #include "editor.h"
-#include "mainwindow.h"
-#include <QtNetwork>
+#include "network/udpsync.h"
 #include "storage/dbmanager.h"
 #include "widgets/summary.h"
 #include <QtConcurrent>
-int runWindow(QApplication &app){
+#include <QtNetwork>
+int runWindow(QApplication &app) {
   app.setOrganizationName("ShoppingLab");
   app.setApplicationName("ShoppingList");
   bool test = app.arguments().contains("--test");
@@ -239,8 +239,12 @@ int runWindow(QApplication &app){
   dark->setCheckable(true);
   auto theme = [&](bool d) {
     settings.setValue("dark", d);
-    QFile style(":/styles/theme.qss");style.open(QIODevice::ReadOnly);app.setStyleSheet(QString::fromUtf8(style.readAll()).arg(d ? "#1b2929" : "#edf4f1", d ? "#edf4f1" : "#17332c",
-                 d ? "#243737" : "#ffffff"));
+    QFile style(":/styles/theme.qss");
+    style.open(QIODevice::ReadOnly);
+    app.setStyleSheet(QString::fromUtf8(style.readAll())
+                          .arg(d ? "#1b2929" : "#edf4f1",
+                               d ? "#edf4f1" : "#17332c",
+                               d ? "#243737" : "#ffffff"));
   };
   dark->setChecked(settings.value("dark", false).toBool());
   QObject::connect(dark, &QAction::toggled, theme);
@@ -296,7 +300,7 @@ int runWindow(QApplication &app){
   });
   net->addAction("Передать список по UDP", &w, [&] {
     auto bytes = snapshot(items);
-    if (items.rowCount()==0 || !sendList(socket,port,bytes))
+    if (items.rowCount() == 0 || !sendList(socket, port, bytes))
       error(
           "Проверьте порт и размер списка (1–60 000 байт, минимум один товар)");
     else

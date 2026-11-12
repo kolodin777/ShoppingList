@@ -1,5 +1,5 @@
 #include "dbmanager.h"
-bool initialize(QString path){
+bool initialize(QString path) {
   auto db = QSqlDatabase::addDatabase("QSQLITE");
   db.setDatabaseName(path);
   return db.open() &&
@@ -8,7 +8,7 @@ bool initialize(QString path){
                           "NOT NULL,quantity INTEGER CHECK(quantity BETWEEN 1 "
                           "AND 99999),bought INTEGER DEFAULT 0)");
 }
-bool writeItem(QSqlDatabase db, const Item &x, int id){
+bool writeItem(QSqlDatabase db, const Item &x, int id) {
   QSqlQuery q(db);
   q.prepare(
       id ? "UPDATE items SET name=?,category=?,quantity=?,bought=? WHERE id=?"
@@ -21,14 +21,14 @@ bool writeItem(QSqlDatabase db, const Item &x, int id){
     q.addBindValue(id);
   return q.exec() && q.numRowsAffected() == 1;
 }
-QByteArray snapshot(const Items &items){
+QByteArray snapshot(const Items &items) {
   QJsonArray a;
   for (int i = 0; i < items.rowCount(); ++i)
     a.append(items.at(i).json());
   return QJsonDocument(a).toJson(QJsonDocument::Compact);
 }
-QString importData(QPromise<QString> &progress, QString path,
-                          QString file, QByteArray bytes){
+QString importData(QPromise<QString> &progress, QString path, QString file,
+                   QByteArray bytes) {
   progress.setProgressRange(0, 100);
   if (!file.isEmpty()) {
     QFile input(file);
@@ -65,7 +65,7 @@ QString importData(QPromise<QString> &progress, QString path,
   return {};
 }
 void worker(QPromise<QString> &p, QString path, QString file,
-                   QByteArray bytes){
+            QByteArray bytes) {
   auto result = importData(p, path, file, bytes);
   if (QSqlDatabase::contains("worker"))
     QSqlDatabase::removeDatabase("worker");

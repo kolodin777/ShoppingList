@@ -1,5 +1,5 @@
 #include "rateclient.h"
-void requestRate(QNetworkAccessManager &net, QLabel *label){
+void requestRate(QNetworkAccessManager &net, QLabel *label) {
   QNetworkRequest request(QUrl("https://www.cbr-xml-daily.ru/daily_json.js"));
   request.setTransferTimeout(10000);
   label->setText("Загрузка курса…");

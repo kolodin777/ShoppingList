@@ -6,3 +6,5 @@ SOURCES += src/main.cpp
 RESOURCES += resources/resources.qrc
 SOURCES += src/storage/dbmanager.cpp src/windows/mainwindow.cpp
 SOURCES += src/api/rateclient.cpp src/network/udpsync.cpp
+SOURCES += src/models/items.cpp src/widgets/summary.cpp src/windows/editor.cpp
+HEADERS += $$files(src/*/*.h)
