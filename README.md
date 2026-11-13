@@ -6,3 +6,19 @@
 
 
 История main реконструирована по графику практикума. Даты в Git обозначают учебные этапы, фактическая разработка началась 17 декабря 2026 года.
+
+## Запуск
+
+В Windows сохраните папки bin и plugins рядом и откройте bin/ShoppingList.exe.
+В Ubuntu 26.04 x86-64 с системной Qt 6.10.2, плагинами платформы и SQLite распакуйте архив и запустите ./ShoppingList.
+Для примера выберите «Данные → Импорт JSON» и откройте sample.json рядом с программой. Импорт добавляет товары.
+Для обмена выберите «Сеть → Открыть второй список», затем в исходном окне «Передать список по UDP». Подтвердите приём во втором окне.
+
+## Сборка
+
+Откройте CMakeLists.txt в Qt Creator и выберите комплект Qt 6.5+ с Widgets, Sql, Network и Concurrent. В терминале с настроенными Qt и компилятором выполните
+
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --config Release
+    ctest --test-dir build -C Release --output-on-failure
+    cmake --install build --config Release --prefix dist
