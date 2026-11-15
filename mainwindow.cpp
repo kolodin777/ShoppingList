@@ -1,6 +1,6 @@
 #include "mainwindow.h"
 #include "widgets.h"
-
+#include "formwindow.h"
 #include <QDebug>
 #include <QGroupBox>
 #include <QScrollArea>
@@ -26,14 +26,21 @@ MainWindow::~MainWindow()
 void MainWindow::setupUi()
 {
     setObjectName("MainWindow");
-    setWindowTitle("Список покупок — CRUD, группировка, QTimer");
-    resize(640, 720);
+    setWindowTitle("Список покупок");
+    resize(700, 750);
 
-    m_rootLayout = new QVBoxLayout(this);
+    auto *mainVBox = new QVBoxLayout(this);
+    mainVBox->setContentsMargins(0, 0, 0, 0);
 
-    // --- Панель ввода ---
+    m_tabs = new QTabWidget(this);
+    mainVBox->addWidget(m_tabs);
+
+    auto *shoppingTab = new QWidget();
+    auto *shoppingLayout = new QVBoxLayout(shoppingTab);
+
+    m_rootLayout = new QVBoxLayout();
+
     auto *inputRow = new QHBoxLayout();
-
     m_nameEdit = new LogLineEdit(this);
     m_nameEdit->setPlaceholderText("Название товара");
     inputRow->addWidget(m_nameEdit.data(), 3);
@@ -49,10 +56,8 @@ void MainWindow::setupUi()
 
     m_addButton = new LogButton("Добавить", this);
     inputRow->addWidget(m_addButton.data());
-
     m_rootLayout->addLayout(inputRow);
 
-    // --- CRUD-кнопки ---
     auto *crudRow = new QHBoxLayout();
     m_deleteButton = new LogButton("Удалить выбранное", this);
     crudRow->addWidget(m_deleteButton.data());
@@ -60,7 +65,6 @@ void MainWindow::setupUi()
     crudRow->addWidget(m_toggleButton.data());
     m_rootLayout->addLayout(crudRow);
 
-    // --- Область группировки ---
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     auto *groupContainer = new QWidget(scroll);
@@ -69,7 +73,6 @@ void MainWindow::setupUi()
     scroll->setWidget(groupContainer);
     m_rootLayout->addWidget(scroll, 1);
 
-    // --- Таймер ---
     auto *timerRow = new QHBoxLayout();
     m_blinkStartButton = new LogButton("Запустить мигание", this);
     timerRow->addWidget(m_blinkStartButton.data());
@@ -79,35 +82,32 @@ void MainWindow::setupUi()
     timerRow->addWidget(m_switchHandlerButton.data());
     m_rootLayout->addLayout(timerRow);
 
-    // --- ClickableLabel ---
     m_clickLabel = new ClickableLabel("Кликните сюда (mousePressEvent)", this);
     m_clickLabel->setAlignment(Qt::AlignCenter);
     m_clickLabel->setStyleSheet("border: 1px dashed #888; padding: 8px;");
     m_rootLayout->addWidget(m_clickLabel.data());
 
-    // --- Статус ---
     m_status = new QLabel("Готово. Добавьте товар.", this);
     m_status->setWordWrap(true);
     m_rootLayout->addWidget(m_status.data());
 
-    // --- Соединения ---
+    shoppingLayout->addLayout(m_rootLayout);
+
+    auto *formTab = new FormWindow(this);
+
+    m_tabs->addTab(shoppingTab, "Список покупок");
+    m_tabs->addTab(formTab, "Анкета");
+
     m_blinkTimer = new QTimer(this);
     m_blinkTimer->setInterval(500);
-    m_timerConn = connect(m_blinkTimer, &QTimer::timeout,
-                          this, &MainWindow::onTimerTimeout);
+    m_timerConn = connect(m_blinkTimer, &QTimer::timeout, this, &MainWindow::onTimerTimeout);
 
-    connect(m_addButton.data(),            &QPushButton::clicked,
-            this, &MainWindow::addItem);
-    connect(m_deleteButton.data(),         &QPushButton::clicked,
-            this, &MainWindow::removeSelectedItem);
-    connect(m_toggleButton.data(),         &QPushButton::clicked,
-            this, &MainWindow::togglePurchased);
-    connect(m_blinkStartButton.data(),     &QPushButton::clicked,
-            this, &MainWindow::startTimerBlink);
-    connect(m_blinkStopButton.data(),      &QPushButton::clicked,
-            this, &MainWindow::stopTimerBlink);
-    connect(m_switchHandlerButton.data(),  &QPushButton::clicked,
-            this, &MainWindow::switchHandlerMode);
+    connect(m_addButton.data(), &QPushButton::clicked, this, &MainWindow::addItem);
+    connect(m_deleteButton.data(), &QPushButton::clicked, this, &MainWindow::removeSelectedItem);
+    connect(m_toggleButton.data(), &QPushButton::clicked, this, &MainWindow::togglePurchased);
+    connect(m_blinkStartButton.data(), &QPushButton::clicked, this, &MainWindow::startTimerBlink);
+    connect(m_blinkStopButton.data(), &QPushButton::clicked, this, &MainWindow::stopTimerBlink);
+    connect(m_switchHandlerButton.data(), &QPushButton::clicked, this, &MainWindow::switchHandlerMode);
 
     connect(m_clickLabel.data(), &ClickableLabel::clicked, this, [this]() {
         qDebug() << "[LAMBDA] clicked() от ClickableLabel";
@@ -246,8 +246,8 @@ void MainWindow::onTimerTimeout()
     m_blinkOn = !m_blinkOn;
     if (m_status) {
         m_status->setStyleSheet(m_blinkOn
-                                    ? "background:#ffe082; padding:4px;"
-                                    : "background:#c8e6c9; padding:4px;");
+                                    ? "background-color: #d32f2f; color: white; font-weight: bold; padding: 6px; border-radius: 4px;"
+                                    : "background-color: #c8e6c9; color: black; padding: 6px; border-radius: 4px;");
     }
     qDebug() << "[TIMEOUT] on =" << m_blinkOn;
 }

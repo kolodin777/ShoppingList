@@ -6,8 +6,12 @@ TEMPLATE = app
 
 SOURCES += \
     main.cpp \
-    mainwindow.cpp
+    mainwindow.cpp \
+    adaptivefield.cpp \
+    formwindow.cpp
 
 HEADERS += \
     mainwindow.h \
-    widgets.h
+    widgets.h \
+    adaptivefield.h \
+    formwindow.h
