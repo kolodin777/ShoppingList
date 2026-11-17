@@ -240,7 +240,10 @@ int runWindow(QApplication &app) {
   auto theme = [&](bool d) {
     settings.setValue("dark", d);
     QFile style(":/styles/theme.qss");
-    style.open(QIODevice::ReadOnly);
+    if (!style.open(QIODevice::ReadOnly)) {
+      notify("Не удалось загрузить оформление");
+      return;
+    }
     app.setStyleSheet(QString::fromUtf8(style.readAll())
                           .arg(d ? "#1b2929" : "#edf4f1",
                                d ? "#edf4f1" : "#17332c",
