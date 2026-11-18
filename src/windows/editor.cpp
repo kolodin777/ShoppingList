@@ -13,7 +13,32 @@ bool editItem(QWidget *parent, Item &x) {
   bought.setChecked(x.bought);
   form.addRow("Товар", &name);
   form.addRow("Категория", &category);
-  form.addRow("Количество", &count);
+  count.setButtonSymbols(QAbstractSpinBox::NoButtons);
+  count.setAlignment(Qt::AlignCenter);
+  auto quantity = new QHBoxLayout;
+  quantity->setSpacing(6);
+  QPushButton minus("−"), plus("+");
+  for (auto button : {&minus, &plus}) {
+    button->setAutoDefault(false);
+    button->setFixedSize(38, 36);
+    button->setAutoRepeat(true);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setObjectName("step");
+  }
+  minus.setAccessibleName("Уменьшить количество");
+  plus.setAccessibleName("Увеличить количество");
+  QObject::connect(&minus, &QPushButton::clicked, &count, &QSpinBox::stepDown);
+  QObject::connect(&plus, &QPushButton::clicked, &count, &QSpinBox::stepUp);
+  auto limits = [&] {
+    minus.setEnabled(count.value() > count.minimum());
+    plus.setEnabled(count.value() < count.maximum());
+  };
+  QObject::connect(&count, &QSpinBox::valueChanged, limits);
+  limits();
+  quantity->addWidget(&minus);
+  quantity->addWidget(&count, 1);
+  quantity->addWidget(&plus);
+  form.addRow("Количество", quantity);
   form.addRow(&bought);
   QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
   auto save = buttons.button(QDialogButtonBox::Save);
@@ -29,7 +54,10 @@ bool editItem(QWidget *parent, Item &x) {
   check();
   QObject::connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
   QObject::connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-  d.setMinimumWidth(350);
+  form.setContentsMargins(20, 20, 20, 20);
+  form.setSpacing(12);
+  d.setMinimumWidth(390);
+  save->setDefault(true);
   QPropertyAnimation fade(&d, "windowOpacity");
   fade.setDuration(190);
   fade.setStartValue(0.15);

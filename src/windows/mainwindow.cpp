@@ -32,6 +32,22 @@ int runWindow(QApplication &app) {
       QMessageBox::critical(&w, "SQLite", "Не удалось открыть базу " + path);
     return 1;
   }
+  if (!second && !seedFirstList()) {
+    if (!test)
+      QMessageBox::warning(&w, "Список покупок",
+                           "Не удалось загрузить начальный список.");
+    else
+      return 9;
+  }
+  if (test) {
+    Items initial;
+    if (!initial.reload() || initial.rowCount() != 6 || !seedFirstList() ||
+        !initial.reload() || initial.rowCount() != 6)
+      return 10;
+    if (!QSqlQuery().exec("DELETE FROM items") || !seedFirstList() ||
+        !initial.reload() || initial.rowCount() != 0)
+      return 11;
+  }
   QSettings settings(base + ".ini", QSettings::IniFormat);
   w.restoreGeometry(settings.value("geometry").toByteArray());
   auto body = new QWidget;

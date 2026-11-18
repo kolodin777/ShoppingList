@@ -7,3 +7,5 @@ QByteArray snapshot(const Items &items);
 QString importData(QPromise<QString> &progress, QString path, QString file,
                    QByteArray bytes);
 void worker(QPromise<QString> &p, QString path, QString file, QByteArray bytes);
+
+bool seedFirstList();

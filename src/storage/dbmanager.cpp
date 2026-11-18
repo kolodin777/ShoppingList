@@ -71,3 +71,35 @@ void worker(QPromise<QString> &p, QString path, QString file,
     QSqlDatabase::removeDatabase("worker");
   p.addResult(result);
 }
+
+bool seedFirstList() {
+  auto db = QSqlDatabase::database();
+  QSqlQuery check(db);
+  // AUTOINCREMENT remembers even deleted rows, so clearing the list is
+  // permanent.
+  if (!check.exec("SELECT EXISTS(SELECT 1 FROM sqlite_sequence WHERE "
+                  "name='items') OR EXISTS(SELECT 1 FROM items)") ||
+      !check.next())
+    return false;
+  if (check.value(0).toBool())
+    return true;
+  check.finish();
+  QFile file(":/starter.json");
+  if (!file.open(QIODevice::ReadOnly))
+    return false;
+  const auto rows = QJsonDocument::fromJson(file.readAll()).array();
+  if (rows.isEmpty() || !db.transaction())
+    return false;
+  for (const auto &row : rows) {
+    auto o = row.toObject();
+    if (!writeItem(db, {o["name"].toString(), o["category"].toString(),
+                        o["quantity"].toInt(), false})) {
+      db.rollback();
+      return false;
+    }
+  }
+  if (db.commit())
+    return true;
+  db.rollback();
+  return false;
+}

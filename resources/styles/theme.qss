@@ -6,3 +6,9 @@ QHeaderView::section{background:#165345;color:white;padding:9px;border:none;}
 QToolBar{spacing:6px;padding:8px;border:none;}
 QMenu::item:selected{background:#15765e;color:white;}
 QPushButton:disabled{color:#86938d;}
+
+QPushButton#step{font-size:21px;font-weight:bold;padding:0;background:#16785f;color:white;border:0;border-radius:8px;}
+QPushButton#step:hover{background:#119473;}
+QPushButton#step:pressed{background:#105344;}
+QPushButton#step:disabled{background:transparent;color:#899c96;border:1px solid #99afa8;}
+QSpinBox{background:%3;font-size:16px;}
