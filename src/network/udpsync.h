@@ -1,3 +1,5 @@
-#pragma once
+﻿#pragma once
 #include <QtNetwork>
-bool sendList(QUdpSocket &socket, int port, const QByteArray &bytes);
+#include <QtWidgets>
+bool sendList(QWidget *parent, QUdpSocket &listener, int target,
+              const QByteArray &bytes);

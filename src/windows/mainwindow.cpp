@@ -22,9 +22,9 @@ int runWindow(QApplication &app) {
   int port = second ? 45472 : 45471;
   if (second)
     w.setWindowTitle("Второй список покупок");
-  if (test ||
+  if (!test &&
       !socket.bind(QHostAddress::LocalHost, port, QUdpSocket::DontShareAddress))
-    port = 0;
+    socket.bind(QHostAddress::LocalHost, 0, QUdpSocket::DontShareAddress);
   QString base = dir + (second ? "/second" : "/main");
   QString path = base + ".db";
   if (dir.isEmpty() || !QDir().mkpath(dir) || !initialize(path)) {
@@ -92,6 +92,9 @@ int runWindow(QApplication &app) {
   layout->addWidget(progress);
   progress->hide();
   auto status = w.statusBar();
+  status->addPermanentWidget(new QLabel(
+      socket.localPort() ? QString("UDP · %1").arg(socket.localPort())
+                         : QString("Приём UDP недоступен")));
   auto clock = new QLabel;
   auto rate = new QLabel;
   status->addPermanentWidget(rate);
@@ -317,22 +320,32 @@ int runWindow(QApplication &app) {
   net->addAction("Открыть второй список", &w, [&] {
     QProcess::startDetached(app.applicationFilePath(), QStringList{"--second"});
   });
-  net->addAction("Передать список по UDP", &w, [&] {
-    auto bytes = snapshot(items);
-    if (items.rowCount() == 0 || !sendList(socket, port, bytes))
-      error(
-          "Проверьте порт и размер списка (1–60 000 байт, минимум один товар)");
-    else
-      notify("Пакет отправлен. Подтвердите приём во втором окне.");
+  auto transfer = net->addAction("Передать список по UDP", &w, [&] {
+    if (sendList(&w, socket, second ? 45471 : 45472, snapshot(items)))
+      notify("Пакет отправлен. Проверьте окно получателя.");
   });
   QObject::connect(&socket, &QUdpSocket::readyRead, &w, [&] {
     while (socket.hasPendingDatagrams()) {
       auto packet = socket.receiveDatagram();
-      if (packet.senderPort() + port == 90943)
+      if (packet.senderAddress().isLoopback() &&
+          packet.data().size() <= 60000 &&
+          QJsonDocument::fromJson(packet.data()).isArray())
         receive({}, packet.data());
     }
   });
   if (test) {
+    bool opened = false;
+    QTimer::singleShot(0, &w, [&] {
+      auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+      if (!dialog)
+        return;
+      opened = dialog->findChildren<QSpinBox *>().size() == 2 &&
+               dialog->windowTitle() == "Передача списка по UDP";
+      dialog->reject();
+    });
+    transfer->trigger();
+    if (!opened)
+      return 12;
     Item x{"Молоко", "Напитки", 2, false};
     auto db = QSqlDatabase::database();
     if (!writeItem(db, x) || !items.reload() || items.rowCount() != 1)
@@ -346,8 +359,29 @@ int runWindow(QApplication &app) {
     auto bytes = snapshot(items);
     QUdpSocket receiver, sender;
     if (!receiver.bind(QHostAddress::LocalHost, 0) ||
-        sender.writeDatagram(bytes, QHostAddress::LocalHost,
-                             receiver.localPort()) != bytes.size() ||
+        !sender.bind(QHostAddress::LocalHost, 0))
+      return 8;
+    bool conflict = false;
+    QTimer::singleShot(0, &w, [&] {
+      auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+      if (!dialog)
+        return;
+      auto fields = dialog->findChildren<QSpinBox *>();
+      auto button = dialog->findChild<QDialogButtonBox *>()->button(
+          QDialogButtonBox::Cancel);
+      auto submit = dialog->findChild<QDialogButtonBox *>()->buttons();
+      submit.removeOne(button);
+      QUdpSocket busy;
+      busy.bind(QHostAddress::LocalHost, 0, QUdpSocket::DontShareAddress);
+      fields.first()->setValue(busy.localPort());
+      submit.first()->click();
+      conflict = !dialog->findChild<QLabel *>("udpError")->text().isEmpty();
+      fields.first()->setValue(sender.localPort());
+      submit.first()->click();
+      if (dialog->isVisible())
+        dialog->reject();
+    });
+    if (!sendList(&w, sender, receiver.localPort(), bytes) || !conflict ||
         !receiver.waitForReadyRead(2000) ||
         receiver.receiveDatagram().data() != bytes)
       return 8;
@@ -367,6 +401,8 @@ int runWindow(QApplication &app) {
   }
   notify("Автосохранение включено");
   w.show();
+  if (app.arguments().contains("--transfer"))
+    QTimer::singleShot(0, transfer, &QAction::trigger);
   int code = app.exec();
   watcher.waitForFinished();
   settings.setValue("geometry", w.saveGeometry());
