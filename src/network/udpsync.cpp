@@ -1,6 +1,36 @@
 ﻿#include "udpsync.h"
+
+std::unique_ptr<QLockFile> registerWindow(const QString &dir, quint16 port,
+                                          bool second) {
+  if (!port)
+    return {};
+  auto lock = std::make_unique<QLockFile>(QDir(dir).filePath(
+      QString("udp-%1-%2.lock").arg(second ? "second" : "main").arg(port)));
+  lock->setStaleLockTime(0);
+  if (!lock->tryLock())
+    return {};
+  return lock;
+}
+static QMap<int, QString> recipients(const QString &dir, int own) {
+  QMap<int, QString> result;
+  QDir folder(dir);
+  for (auto file : folder.entryList({"udp-*.lock"}, QDir::Files)) {
+    auto match =
+        QRegularExpression("^udp-(main|second)-([0-9]+)[.]lock$").match(file);
+    int port = match.captured(2).toInt();
+    if (!port || port == own || port > 65535)
+      continue;
+    QLockFile probe(folder.filePath(file));
+    probe.setStaleLockTime(0);
+    if (probe.tryLock() || probe.error() != QLockFile::LockFailedError)
+      continue;
+    result.insert(port, match.captured(1) == "second" ? "Второй список"
+                                                      : "Основной список");
+  }
+  return result;
+}
 bool sendList(QWidget *parent, QUdpSocket &listener, int target,
-              const QByteArray &bytes) {
+              const QString &dir, const QByteArray &bytes) {
   QDialog dialog(parent);
   dialog.setWindowTitle("Передача списка по UDP");
   dialog.setMinimumWidth(440);
@@ -18,10 +48,62 @@ bool sendList(QWidget *parent, QUdpSocket &listener, int target,
   form.addRow("IP получателя", &ip);
   form.addRow("Порт отправителя", &source);
   form.addRow("Порт получателя", &destination);
-  QLabel hint("Для передачи между окнами оставьте 127.0.0.1. Порт получателя "
-              "указан внизу второго окна.");
+
+  QComboBox windows;
+  windows.setObjectName("udpRecipients");
+  QLabel hint;
   hint.setWordWrap(true);
+  form.addRow("Открытые окна", &windows);
   form.addRow(&hint);
+  bool manual = false;
+  QMap<int, QString> known;
+  auto refresh = [&] {
+    bool local = ip.text().trimmed() == "127.0.0.1";
+    auto peers =
+        local ? recipients(dir, listener.localPort()) : QMap<int, QString>{};
+    if (peers != known || windows.count() == 0) {
+      known = peers;
+      windows.clear();
+      windows.addItem("Указать порт вручную", 0);
+      for (auto i = peers.cbegin(); i != peers.cend(); ++i)
+        windows.addItem(QString("%1 · %2").arg(i.value()).arg(i.key()),
+                        i.key());
+      if (!manual && peers.size() == 1)
+        destination.setValue(peers.firstKey());
+    }
+    windows.setEnabled(!peers.isEmpty());
+    windows.setCurrentIndex(qMax(0, windows.findData(destination.value())));
+    if (!local)
+      hint.setText("Автопоиск работает только для 127.0.0.1.");
+    else if (peers.isEmpty())
+      hint.setText("Других окон не найдено. Откройте «Сеть → Открыть второй "
+                   "список» или введите порт вручную.");
+    else if (peers.contains(destination.value()))
+      hint.setText(QString("Получатель — %1, порт %2")
+                       .arg(peers.value(destination.value()))
+                       .arg(destination.value()));
+    else
+      hint.setText("Выберите окно получателя или укажите его порт вручную.");
+  };
+  QObject::connect(&windows, &QComboBox::activated, &dialog, [&](int index) {
+    manual = true;
+    if (index > 0) {
+      destination.setValue(windows.itemData(index).toInt());
+      refresh();
+    } else {
+      destination.setFocus();
+      destination.selectAll();
+    }
+  });
+  QObject::connect(&destination, &QSpinBox::valueChanged, &dialog, [&] {
+    if (destination.hasFocus())
+      manual = true;
+  });
+  QObject::connect(&ip, &QLineEdit::textChanged, &dialog, refresh);
+  QTimer scan;
+  QObject::connect(&scan, &QTimer::timeout, &dialog, refresh);
+  refresh();
+  scan.start(1000);
   QLabel message;
   message.setWordWrap(true);
   message.setObjectName("udpError");

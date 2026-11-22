@@ -48,6 +48,7 @@ int runWindow(QApplication &app) {
         !initial.reload() || initial.rowCount() != 0)
       return 11;
   }
+  auto registration = registerWindow(dir, socket.localPort(), second);
   QSettings settings(base + ".ini", QSettings::IniFormat);
   w.restoreGeometry(settings.value("geometry").toByteArray());
   auto body = new QWidget;
@@ -321,7 +322,7 @@ int runWindow(QApplication &app) {
     QProcess::startDetached(app.applicationFilePath(), QStringList{"--second"});
   });
   auto transfer = net->addAction("Передать список по UDP", &w, [&] {
-    if (sendList(&w, socket, second ? 45471 : 45472, snapshot(items)))
+    if (sendList(&w, socket, second ? 45471 : 45472, dir, snapshot(items)))
       notify("Пакет отправлен. Проверьте окно получателя.");
   });
   QObject::connect(&socket, &QUdpSocket::readyRead, &w, [&] {
@@ -361,12 +362,18 @@ int runWindow(QApplication &app) {
     if (!receiver.bind(QHostAddress::LocalHost, 0) ||
         !sender.bind(QHostAddress::LocalHost, 0))
       return 8;
+    auto peer = registerWindow(dir, receiver.localPort(), true);
+    bool detected = false;
     bool conflict = false;
     QTimer::singleShot(0, &w, [&] {
       auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
       if (!dialog)
         return;
       auto fields = dialog->findChildren<QSpinBox *>();
+      auto peers = dialog->findChild<QComboBox *>("udpRecipients");
+      detected = peers &&
+                 peers->currentData().toInt() == receiver.localPort() &&
+                 fields.last()->value() == receiver.localPort();
       auto button = dialog->findChild<QDialogButtonBox *>()->button(
           QDialogButtonBox::Cancel);
       auto submit = dialog->findChild<QDialogButtonBox *>()->buttons();
@@ -381,8 +388,9 @@ int runWindow(QApplication &app) {
       if (dialog->isVisible())
         dialog->reject();
     });
-    if (!sendList(&w, sender, receiver.localPort(), bytes) || !conflict ||
-        !receiver.waitForReadyRead(2000) ||
+    if (!sendList(&w, sender, receiver.localPort() == 45472 ? 45471 : 45472,
+                  dir, bytes) ||
+        !detected || !conflict || !receiver.waitForReadyRead(2000) ||
         receiver.receiveDatagram().data() != bytes)
       return 8;
     auto bad = bytes.chopped(1) + ",{}]";
