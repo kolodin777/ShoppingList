@@ -25,11 +25,9 @@ QVariant ShoppingModel::data(const QModelIndex &index, int role) const
         return item.purchased ? Qt::Checked : Qt::Unchecked;
     }
     else if (role == Qt::BackgroundRole && item.purchased) {
-        // Более темный зеленый цвет, чтобы текст было видно
         return QBrush(QColor(153, 204, 153));
     }
     else if (role == Qt::ForegroundRole && item.purchased) {
-        // Принудительно делаем текст черным
         return QBrush(Qt::black);
     }
     else if (role == Qt::FontRole && item.purchased) {
@@ -91,6 +89,19 @@ void ShoppingModel::removeItem(int row)
 double ShoppingModel::totalCost() const
 {
     double total = 0;
-    for (const auto &item : m_items) total += (item.quantity * item.price);
+    for (const auto &item : m_items) {
+        total += (item.quantity * item.price);
+    }
+    return total;
+}
+
+double ShoppingModel::purchasedCost() const
+{
+    double total = 0;
+    for (const auto &item : m_items) {
+        if (item.purchased) {
+            total += (item.quantity * item.price);
+        }
+    }
     return total;
 }

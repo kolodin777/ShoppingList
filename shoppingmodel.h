@@ -28,7 +28,12 @@ public:
 
     void addItem(const ShoppingItem &item);
     void removeItem(int row);
+
+    // Считает сумму ВСЕХ товаров (план)
     double totalCost() const;
+
+    // Считает сумму только КУПЛЕННЫХ товаров (факт)
+    double purchasedCost() const;
 
 private:
     QList<ShoppingItem> m_items;
