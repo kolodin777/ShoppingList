@@ -94,8 +94,8 @@ int runWindow(QApplication &app) {
   progress->hide();
   auto status = w.statusBar();
   status->addPermanentWidget(new QLabel(
-      socket.localPort() ? QString("UDP · %1").arg(socket.localPort())
-                         : QString("Приём UDP недоступен")));
+      socket.localPort() ? QString("Мой ID · %1").arg(socket.localPort())
+                         : QString("ID недоступен")));
   auto clock = new QLabel;
   auto rate = new QLabel;
   status->addPermanentWidget(rate);
@@ -284,13 +284,16 @@ int runWindow(QApplication &app) {
     } else
       error(watcher.result());
   });
-  auto receive = [&](QString file, QByteArray bytes) {
+  auto receive = [&](QString file, QByteArray bytes, int from = 0) {
     if (!w.isEnabled() || QApplication::activeModalWidget())
       return;
     if (QMessageBox::question(
-            &w, "Импорт",
-            "Добавить товары в список? Повторный импорт создаст дубликаты.") !=
-        QMessageBox::Yes)
+            &w, from ? "Вам отправили список" : "Импорт",
+            from ? QString("Пользователь с ID %1 поделился списком. Добавить "
+                           "товары к вашим покупкам?")
+                       .arg(from)
+                 : QString("Добавить товары в список? Повторный импорт создаст "
+                           "дубликаты.")) != QMessageBox::Yes)
       return;
     progress->setValue(0);
     progress->show();
@@ -321,9 +324,9 @@ int runWindow(QApplication &app) {
   net->addAction("Открыть второй список", &w, [&] {
     QProcess::startDetached(app.applicationFilePath(), QStringList{"--second"});
   });
-  auto transfer = net->addAction("Передать список по UDP", &w, [&] {
-    if (sendList(&w, socket, second ? 45471 : 45472, dir, snapshot(items)))
-      notify("Пакет отправлен. Проверьте окно получателя.");
+  auto transfer = net->addAction("Поделиться списком", &w, [&] {
+    if (sendList(&w, socket, dir, snapshot(items)))
+      notify("Список отправлен. Получатель сможет добавить товары.");
   });
   QObject::connect(&socket, &QUdpSocket::readyRead, &w, [&] {
     while (socket.hasPendingDatagrams()) {
@@ -331,7 +334,7 @@ int runWindow(QApplication &app) {
       if (packet.senderAddress().isLoopback() &&
           packet.data().size() <= 60000 &&
           QJsonDocument::fromJson(packet.data()).isArray())
-        receive({}, packet.data());
+        receive({}, packet.data(), packet.senderPort());
     }
   });
   if (test) {
@@ -340,8 +343,8 @@ int runWindow(QApplication &app) {
       auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
       if (!dialog)
         return;
-      opened = dialog->findChildren<QSpinBox *>().size() == 2 &&
-               dialog->windowTitle() == "Передача списка по UDP";
+      opened = dialog->findChild<QComboBox *>("recipients") &&
+               dialog->windowTitle() == "Поделиться списком";
       dialog->reject();
     });
     transfer->trigger();
@@ -369,28 +372,25 @@ int runWindow(QApplication &app) {
       auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
       if (!dialog)
         return;
-      auto fields = dialog->findChildren<QSpinBox *>();
-      auto peers = dialog->findChild<QComboBox *>("udpRecipients");
-      detected = peers &&
-                 peers->currentData().toInt() == receiver.localPort() &&
-                 fields.last()->value() == receiver.localPort();
-      auto button = dialog->findChild<QDialogButtonBox *>()->button(
-          QDialogButtonBox::Cancel);
-      auto submit = dialog->findChild<QDialogButtonBox *>()->buttons();
-      submit.removeOne(button);
-      QUdpSocket busy;
-      busy.bind(QHostAddress::LocalHost, 0, QUdpSocket::DontShareAddress);
-      fields.first()->setValue(busy.localPort());
-      submit.first()->click();
-      conflict = !dialog->findChild<QLabel *>("udpError")->text().isEmpty();
-      fields.first()->setValue(sender.localPort());
-      submit.first()->click();
+      auto users = dialog->findChild<QComboBox *>("recipients");
+      auto send = dialog->findChild<QPushButton *>("sendList");
+      if (!users || !send) {
+        dialog->reject();
+        return;
+      }
+      detected = users->currentText().toInt() == receiver.localPort() &&
+                 send->isEnabled();
+      users->setEditText(QString::number(sender.localPort()));
+      conflict = !send->isEnabled();
+      users->setEditText("0");
+      conflict = conflict && !send->isEnabled();
+      users->setEditText(QString::number(receiver.localPort()));
+      send->click();
       if (dialog->isVisible())
         dialog->reject();
     });
-    if (!sendList(&w, sender, receiver.localPort() == 45472 ? 45471 : 45472,
-                  dir, bytes) ||
-        !detected || !conflict || !receiver.waitForReadyRead(2000) ||
+    if (!sendList(&w, sender, dir, bytes) || !detected || !conflict ||
+        !receiver.waitForReadyRead(2000) ||
         receiver.receiveDatagram().data() != bytes)
       return 8;
     auto bad = bytes.chopped(1) + ",{}]";

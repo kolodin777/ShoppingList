@@ -29,127 +29,109 @@ static QMap<int, QString> recipients(const QString &dir, int own) {
   }
   return result;
 }
-bool sendList(QWidget *parent, QUdpSocket &listener, int target,
-              const QString &dir, const QByteArray &bytes) {
+bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
+              const QByteArray &bytes) {
   QDialog dialog(parent);
-  dialog.setWindowTitle("Передача списка по UDP");
-  dialog.setMinimumWidth(440);
-  QFormLayout form(&dialog);
-  form.setContentsMargins(22, 20, 22, 20);
-  form.setSpacing(12);
-  QLineEdit ip("127.0.0.1");
-  QSpinBox source, destination;
-  for (auto field : {&source, &destination}) {
-    field->setRange(1, 65535);
-    field->setButtonSymbols(QAbstractSpinBox::NoButtons);
-  }
-  source.setValue(listener.localPort() ? listener.localPort() : 45471);
-  destination.setValue(target);
-  form.addRow("IP получателя", &ip);
-  form.addRow("Порт отправителя", &source);
-  form.addRow("Порт получателя", &destination);
-
-  QComboBox windows;
-  windows.setObjectName("udpRecipients");
+  dialog.setWindowTitle("Поделиться списком");
+  dialog.setMinimumWidth(390);
+  QVBoxLayout layout(&dialog);
+  layout.setContentsMargins(24, 22, 24, 20);
+  layout.setSpacing(12);
+  QLabel title("Кому отправить список?");
+  title.setStyleSheet("font-size:19px;font-weight:600;");
+  layout.addWidget(&title);
+  QLabel own(listener.localPort()
+                 ? QString("Ваш ID · %1").arg(listener.localPort())
+                 : "Ваш ID недоступен");
+  layout.addWidget(&own);
+  QComboBox users;
+  users.setEditable(true);
+  users.setInsertPolicy(QComboBox::NoInsert);
+  users.setObjectName("recipients");
+  users.setAccessibleName("ID получателя");
+  users.setCompleter(nullptr);
+  users.lineEdit()->setPlaceholderText("Выберите или введите ID");
+  users.lineEdit()->setValidator(new QRegularExpressionValidator(
+      QRegularExpression("[0-9]{0,5}"), &users));
+  users.setStyleSheet("QComboBox{padding:4px;} "
+                      "QLineEdit{border:none;font-size:17px;padding:4px;}");
+  layout.addWidget(&users);
   QLabel hint;
   hint.setWordWrap(true);
-  form.addRow("Открытые окна", &windows);
-  form.addRow(&hint);
-  bool manual = false;
+  layout.addWidget(&hint);
+  QDialogButtonBox buttons(QDialogButtonBox::Cancel);
+  buttons.button(QDialogButtonBox::Cancel)->setText("Отмена");
+  auto send = buttons.addButton("Отправить", QDialogButtonBox::AcceptRole);
+  send->setObjectName("sendList");
+  send->setDefault(true);
+  send->setStyleSheet(
+      "QPushButton{background:#16785f;color:white;border:0;padding:9px 18px;} "
+      "QPushButton:hover{background:#119473;} "
+      "QPushButton:disabled{background:#859b94;}");
+  layout.addSpacing(6);
+  layout.addWidget(&buttons);
   QMap<int, QString> known;
-  auto refresh = [&] {
-    bool local = ip.text().trimmed() == "127.0.0.1";
-    auto peers =
-        local ? recipients(dir, listener.localPort()) : QMap<int, QString>{};
-    if (peers != known || windows.count() == 0) {
-      known = peers;
-      windows.clear();
-      windows.addItem("Указать порт вручную", 0);
-      for (auto i = peers.cbegin(); i != peers.cend(); ++i)
-        windows.addItem(QString("%1 · %2").arg(i.value()).arg(i.key()),
-                        i.key());
-      if (!manual && peers.size() == 1)
-        destination.setValue(peers.firstKey());
-    }
-    windows.setEnabled(!peers.isEmpty());
-    windows.setCurrentIndex(qMax(0, windows.findData(destination.value())));
-    if (!local)
-      hint.setText("Автопоиск работает только для 127.0.0.1.");
-    else if (peers.isEmpty())
-      hint.setText("Других окон не найдено. Откройте «Сеть → Открыть второй "
-                   "список» или введите порт вручную.");
-    else if (peers.contains(destination.value()))
-      hint.setText(QString("Получатель — %1, порт %2")
-                       .arg(peers.value(destination.value()))
-                       .arg(destination.value()));
+  bool chosen = false;
+  auto validate = [&] {
+    int id = users.currentText().toInt();
+    send->setEnabled(false);
+    if (bytes.isEmpty() || bytes == "[]")
+      hint.setText("Сначала добавьте товары в список.");
+    else if (bytes.size() > 60000)
+      hint.setText("Список слишком большой. Экспортируйте его в JSON.");
+    else if (!listener.localPort())
+      hint.setText("Обмен недоступен. Попробуйте открыть приложение заново.");
+    else if (id == listener.localPort())
+      hint.setText("Это ваш ID. Выберите другого получателя.");
+    else if (known.contains(id)) {
+      hint.setText(known.value(id) + " · На связи");
+      send->setEnabled(true);
+    } else if (id)
+      hint.setText("Получатель с таким ID сейчас недоступен.");
+    else if (known.isEmpty())
+      hint.setText(
+          "Откройте второй список на этом компьютере. Его ID появится здесь.");
     else
-      hint.setText("Выберите окно получателя или укажите его порт вручную.");
+      hint.setText(
+          "Выберите ID из списка. Свой ID получатель увидит внизу окна.");
   };
-  QObject::connect(&windows, &QComboBox::activated, &dialog, [&](int index) {
-    manual = true;
-    if (index > 0) {
-      destination.setValue(windows.itemData(index).toInt());
-      refresh();
-    } else {
-      destination.setFocus();
-      destination.selectAll();
+  auto refresh = [&] {
+    auto peers = recipients(dir, listener.localPort());
+    if (known != peers) {
+      QString saved = users.currentText();
+      known = peers;
+      QSignalBlocker block(&users);
+      users.clear();
+      for (auto id : known.keys())
+        users.addItem(QString::number(id));
+      if (!chosen && saved.isEmpty() && known.size() == 1)
+        saved = QString::number(known.firstKey());
+      users.setCurrentIndex(users.findText(saved));
+      users.setEditText(saved);
     }
-  });
-  QObject::connect(&destination, &QSpinBox::valueChanged, &dialog, [&] {
-    if (destination.hasFocus())
-      manual = true;
-  });
-  QObject::connect(&ip, &QLineEdit::textChanged, &dialog, refresh);
+    validate();
+  };
+  QObject::connect(users.lineEdit(), &QLineEdit::textEdited, &dialog,
+                   [&] { chosen = true; });
+  QObject::connect(&users, &QComboBox::activated, &dialog,
+                   [&] { chosen = true; });
+  QObject::connect(&users, &QComboBox::editTextChanged, &dialog, validate);
   QTimer scan;
   QObject::connect(&scan, &QTimer::timeout, &dialog, refresh);
   refresh();
   scan.start(1000);
-  QLabel message;
-  message.setWordWrap(true);
-  message.setObjectName("udpError");
-  message.hide();
-  form.addRow(&message);
-  QDialogButtonBox buttons(QDialogButtonBox::Cancel);
-  buttons.button(QDialogButtonBox::Cancel)->setText("Отмена");
-  auto send = buttons.addButton("Отправить", QDialogButtonBox::AcceptRole);
-  send->setDefault(true);
-  form.addRow(&buttons);
   QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog,
                    &QDialog::reject);
   QObject::connect(send, &QPushButton::clicked, &dialog, [&] {
-    auto fail = [&](QString text) {
-      message.setText(text);
-      message.show();
-    };
-    QHostAddress address(ip.text().trimmed());
-    if (address.protocol() != QAbstractSocket::IPv4Protocol ||
-        address.isMulticast() || address == QHostAddress::Broadcast ||
-        address == QHostAddress::AnyIPv4)
-      return fail("Введите IPv4-адрес получателя.");
-    if (bytes == "[]" || bytes.isEmpty())
-      return fail("Сначала добавьте хотя бы один товар.");
-    if (bytes.size() > 60000)
-      return fail("Список больше 60 000 байт. Используйте экспорт JSON.");
-    if (address.isLoopback() && (destination.value() == listener.localPort() ||
-                                 destination.value() == source.value()))
-      return fail("Укажите порт другого окна.");
-    QUdpSocket temporary;
-    auto socket = &listener;
-    if (source.value() != listener.localPort() || !address.isLoopback()) {
-      if (!address.isLoopback() && source.value() == listener.localPort())
-        return fail("Для внешнего адреса укажите свободный порт отправителя "
-                    "вместо локального порта приёма.");
-      if (!temporary.bind(address.isLoopback() ? QHostAddress::LocalHost
-                                               : QHostAddress::AnyIPv4,
-                          source.value(), QUdpSocket::DontShareAddress)) {
-        return fail(QString("Не удалось открыть порт %1. Выберите другой порт.")
-                        .arg(source.value()));
-      }
-      socket = &temporary;
+    refresh();
+    if (!send->isEnabled())
+      return;
+    if (listener.writeDatagram(bytes, QHostAddress::LocalHost,
+                               users.currentText().toUShort()) !=
+        bytes.size()) {
+      hint.setText("Не удалось отправить список. Попробуйте ещё раз.");
+      return;
     }
-    if (socket->writeDatagram(bytes, address, destination.value()) !=
-        bytes.size())
-      return fail(socket->errorString());
     dialog.accept();
   });
   return dialog.exec() == QDialog::Accepted;
