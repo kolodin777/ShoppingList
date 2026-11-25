@@ -7,11 +7,10 @@ TEMPLATE = app
 SOURCES += \
     main.cpp \
     mainwindow.cpp \
-    adaptivefield.cpp \
+    shoppingmodel.cpp \
     formwindow.cpp
 
 HEADERS += \
     mainwindow.h \
-    widgets.h \
-    adaptivefield.h \
+    shoppingmodel.h \
     formwindow.h
