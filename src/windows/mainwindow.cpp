@@ -284,16 +284,17 @@ int runWindow(QApplication &app) {
     } else
       error(watcher.result());
   });
-  auto receive = [&](QString file, QByteArray bytes, int from = 0) {
+  auto receive = [&](QString file, QByteArray bytes, QString from = {}) {
     if (!w.isEnabled() || QApplication::activeModalWidget())
       return;
     if (QMessageBox::question(
-            &w, from ? "Вам отправили список" : "Импорт",
-            from ? QString("Пользователь с ID %1 поделился списком. Добавить "
-                           "товары к вашим покупкам?")
-                       .arg(from)
-                 : QString("Добавить товары в список? Повторный импорт создаст "
-                           "дубликаты.")) != QMessageBox::Yes)
+            &w, !from.isEmpty() ? "Вам отправили список" : "Импорт",
+            !from.isEmpty()
+                ? QString("Список от %1. Добавить "
+                          "товары к вашим покупкам?")
+                      .arg(from)
+                : QString("Добавить товары в список? Повторный импорт создаст "
+                          "дубликаты.")) != QMessageBox::Yes)
       return;
     progress->setValue(0);
     progress->show();
@@ -324,9 +325,62 @@ int runWindow(QApplication &app) {
   net->addAction("Открыть второй список", &w, [&] {
     QProcess::startDetached(app.applicationFilePath(), QStringList{"--second"});
   });
+
+  QUdpSocket lan;
+  auto incoming = net->addAction("Принимать списки по сети");
+  incoming->setCheckable(true);
+  auto endpoint = new QLabel;
+  status->addPermanentWidget(endpoint);
+  QObject::connect(incoming, &QAction::triggered, &w, [&](bool enabled) {
+    lan.close();
+    endpoint->clear();
+    if (!enabled)
+      return;
+    QStringList addresses;
+    for (auto address : QNetworkInterface::allAddresses()) {
+      if (address.protocol() == QAbstractSocket::IPv4Protocol &&
+          !address.isLoopback())
+        addresses.append(address.toString());
+    }
+    if (addresses.isEmpty()) {
+      incoming->setChecked(false);
+      error("Нет доступного IPv4-адреса сети.");
+      return;
+    }
+    QString selected =
+        QInputDialog::getItem(&w, "Приём по сети",
+                              "Выберите адрес этого компьютера в доверенной "
+                              "сети.\nСписки передаются без шифрования.",
+                              addresses, 0, false);
+    if (selected.isEmpty()) {
+      incoming->setChecked(false);
+      return;
+    }
+    if (!lan.bind(QHostAddress(selected), socket.localPort(),
+                  QUdpSocket::DontShareAddress)) {
+      incoming->setChecked(false);
+      error("Не удалось включить приём. " + lan.errorString());
+      return;
+    }
+    endpoint->setText(QString("%1:%2").arg(selected).arg(lan.localPort()));
+    QMessageBox::information(
+        &w, "Приём включён",
+        QString("Сообщите отправителю ваш IP %1 и порт %2.\nЧтобы отключить "
+                "приём, снимите галочку в меню «Сеть».")
+            .arg(selected)
+            .arg(lan.localPort()));
+  });
+  QObject::connect(&lan, &QUdpSocket::readyRead, &w, [&] {
+    while (lan.hasPendingDatagrams()) {
+      auto packet = lan.receiveDatagram();
+      if (packet.data().size() <= 60000 &&
+          QJsonDocument::fromJson(packet.data()).isArray())
+        receive({}, packet.data(), packet.senderAddress().toString());
+    }
+  });
   auto transfer = net->addAction("Поделиться списком", &w, [&] {
     if (sendList(&w, socket, dir, snapshot(items)))
-      notify("Список отправлен. Получатель сможет добавить товары.");
+      notify("Список отправлен. Доставка не подтверждена.");
   });
   QObject::connect(&socket, &QUdpSocket::readyRead, &w, [&] {
     while (socket.hasPendingDatagrams()) {
@@ -334,7 +388,7 @@ int runWindow(QApplication &app) {
       if (packet.senderAddress().isLoopback() &&
           packet.data().size() <= 60000 &&
           QJsonDocument::fromJson(packet.data()).isArray())
-        receive({}, packet.data(), packet.senderPort());
+        receive({}, packet.data(), QString("ID %1").arg(packet.senderPort()));
     }
   });
   if (test) {
@@ -393,6 +447,32 @@ int runWindow(QApplication &app) {
         !receiver.waitForReadyRead(2000) ||
         receiver.receiveDatagram().data() != bytes)
       return 8;
+
+    peer.reset();
+    bool invalid = false;
+    QTimer::singleShot(0, &w, [&] {
+      auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+      if (!dialog)
+        return;
+      dialog->findChild<QCheckBox *>("manual")->setChecked(true);
+      auto submit = dialog->findChild<QPushButton *>("sendList");
+      auto ip = dialog->findChild<QLineEdit *>("ip");
+      auto port = dialog->findChild<QLineEdit *>("port");
+      ip->setText("127.0.0.1");
+      port->setText("65536");
+      invalid = !submit->isEnabled();
+      ip->setText("300.1.2.3");
+      port->setText(QString::number(receiver.localPort()));
+      invalid = invalid && !submit->isEnabled();
+      ip->setText("127.0.0.1");
+      submit->click();
+      if (dialog->isVisible())
+        dialog->reject();
+    });
+    if (!sendList(&w, sender, dir, bytes) || !invalid ||
+        !receiver.waitForReadyRead(2000) ||
+        receiver.receiveDatagram().data() != bytes)
+      return 13;
     auto bad = bytes.chopped(1) + ",{}]";
     if (QtConcurrent::run(worker, path, QString(), bad).result().isEmpty() ||
         !items.reload() || items.rowCount() != 1)

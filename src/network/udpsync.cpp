@@ -56,6 +56,23 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
   users.setStyleSheet("QComboBox{padding:4px;} "
                       "QLineEdit{border:none;font-size:17px;padding:4px;}");
   layout.addWidget(&users);
+
+  QCheckBox manual("Указать IP и порт вручную");
+  manual.setObjectName("manual");
+  QWidget fields;
+  QFormLayout form(&fields);
+  form.setContentsMargins(0, 0, 0, 0);
+  QLineEdit ip, port;
+  ip.setObjectName("ip");
+  port.setObjectName("port");
+  ip.setPlaceholderText("Например, 192.168.1.25");
+  port.setPlaceholderText("1–65535");
+  port.setValidator(new QIntValidator(1, 65535, &port));
+  form.addRow("IPv4 получателя", &ip);
+  form.addRow("Порт получателя", &port);
+  fields.hide();
+  layout.addWidget(&fields);
+  layout.addWidget(&manual);
   QLabel hint;
   hint.setWordWrap(true);
   layout.addWidget(&hint);
@@ -79,7 +96,23 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
       hint.setText("Сначала добавьте товары в список.");
     else if (bytes.size() > 60000)
       hint.setText("Список слишком большой. Экспортируйте его в JSON.");
-    else if (!listener.localPort())
+    else if (manual.isChecked()) {
+      QHostAddress host(ip.text().trimmed());
+      quint16 number = port.text().toUShort();
+      if (host.protocol() != QAbstractSocket::IPv4Protocol ||
+          host.toString() != ip.text().trimmed() || host.isMulticast() ||
+          host == QHostAddress::AnyIPv4 || host == QHostAddress::Broadcast)
+        hint.setText("Укажите IPv4-адрес получателя.");
+      else if (!number)
+        hint.setText("Введите порт от 1 до 65535.");
+      else if (host.isLoopback() && number == listener.localPort())
+        hint.setText("Это ваш ID. Выберите другой порт.");
+      else {
+        hint.setText("Для обмена между компьютерами получателю нужно включить "
+                     "приём по сети. Доставка не подтверждается.");
+        send->setEnabled(true);
+      }
+    } else if (!listener.localPort())
       hint.setText("Обмен недоступен. Попробуйте открыть приложение заново.");
     else if (id == listener.localPort())
       hint.setText("Это ваш ID. Выберите другого получателя.");
@@ -116,6 +149,19 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
   QObject::connect(&users, &QComboBox::activated, &dialog,
                    [&] { chosen = true; });
   QObject::connect(&users, &QComboBox::editTextChanged, &dialog, validate);
+
+  QObject::connect(&manual, &QCheckBox::toggled, &dialog, [&](bool on) {
+    users.setVisible(!on);
+    fields.setVisible(on);
+    if (on)
+      ip.setFocus();
+    else
+      users.setFocus();
+    validate();
+    dialog.adjustSize();
+  });
+  QObject::connect(&ip, &QLineEdit::textChanged, &dialog, validate);
+  QObject::connect(&port, &QLineEdit::textChanged, &dialog, validate);
   QTimer scan;
   QObject::connect(&scan, &QTimer::timeout, &dialog, refresh);
   refresh();
@@ -126,9 +172,16 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
     refresh();
     if (!send->isEnabled())
       return;
-    if (listener.writeDatagram(bytes, QHostAddress::LocalHost,
-                               users.currentText().toUShort()) !=
-        bytes.size()) {
+
+    QHostAddress address = manual.isChecked()
+                               ? QHostAddress(ip.text().trimmed())
+                               : QHostAddress(QHostAddress::LocalHost);
+    auto destination = manual.isChecked() ? port.text().toUShort()
+                                          : users.currentText().toUShort();
+    QUdpSocket outbound;
+    auto &sender = address.isLoopback() ? listener : outbound;
+    if (sender.writeDatagram(bytes, address, destination) != bytes.size()) {
+      scan.stop();
       hint.setText("Не удалось отправить список. Попробуйте ещё раз.");
       return;
     }
