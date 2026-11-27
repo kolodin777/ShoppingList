@@ -258,6 +258,7 @@ int runWindow(QApplication &app) {
   auto dark = view->addAction("Тёмная тема");
   dark->setCheckable(true);
   auto theme = [&](bool d) {
+    w.setProperty("darkMode", d);
     settings.setValue("dark", d);
     QFile style(":/styles/theme.qss");
     if (!style.open(QIODevice::ReadOnly)) {
@@ -397,6 +398,7 @@ int runWindow(QApplication &app) {
       auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
       if (!dialog)
         return;
+
       opened = dialog->findChild<QComboBox *>("recipients") &&
                dialog->windowTitle() == "Поделиться списком";
       dialog->reject();
@@ -432,6 +434,8 @@ int runWindow(QApplication &app) {
         dialog->reject();
         return;
       }
+      if (app.arguments().contains("--preview"))
+        dialog->grab().save("share-id.png");
       detected = users->currentText().toInt() == receiver.localPort() &&
                  send->isEnabled();
       users->setEditText(QString::number(sender.localPort()));
@@ -449,12 +453,16 @@ int runWindow(QApplication &app) {
       return 8;
 
     peer.reset();
+    if (app.arguments().contains("--preview"))
+      theme(true);
     bool invalid = false;
     QTimer::singleShot(0, &w, [&] {
       auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
       if (!dialog)
         return;
-      dialog->findChild<QCheckBox *>("manual")->setChecked(true);
+      dialog->findChild<QPushButton *>("manual")->setChecked(true);
+      if (app.arguments().contains("--preview"))
+        dialog->grab().save("share-ip.png");
       auto submit = dialog->findChild<QPushButton *>("sendList");
       auto ip = dialog->findChild<QLineEdit *>("ip");
       auto port = dialog->findChild<QLineEdit *>("port");

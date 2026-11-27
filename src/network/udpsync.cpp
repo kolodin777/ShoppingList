@@ -33,17 +33,63 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
               const QByteArray &bytes) {
   QDialog dialog(parent);
   dialog.setWindowTitle("Поделиться списком");
-  dialog.setMinimumWidth(390);
+
+  dialog.setMinimumWidth(440);
+  const bool dark = parent->property("darkMode").toBool();
+  QFile style(":/styles/share.qss");
+  if (style.open(QIODevice::ReadOnly)) {
+    dialog.setStyleSheet(
+        QString::fromUtf8(style.readAll())
+            .arg(dark ? "#182625" : "#ffffff", dark ? "#effaf6" : "#162f2b",
+                 dark ? "#afc6c1" : "#566f6a", dark ? "#1d3c36" : "#e7f7f1",
+                 dark ? "#82e6c6" : "#08674f", dark ? "#283936" : "#eff3f2",
+                 dark ? "#48615b" : "#cddbd7", dark ? "#425f58" : "#718d86"));
+  }
   QVBoxLayout layout(&dialog);
-  layout.setContentsMargins(24, 22, 24, 20);
+  layout.setContentsMargins(26, 24, 26, 22);
   layout.setSpacing(12);
   QLabel title("Кому отправить список?");
-  title.setStyleSheet("font-size:19px;font-weight:600;");
+  title.setObjectName("title");
   layout.addWidget(&title);
+  QFrame identity;
+  identity.setObjectName("identity");
+  QHBoxLayout info(&identity);
+  info.setContentsMargins(15, 8, 7, 8);
   QLabel own(listener.localPort()
-                 ? QString("Ваш ID · %1").arg(listener.localPort())
-                 : "Ваш ID недоступен");
-  layout.addWidget(&own);
+                 ? QString("Мой ID   %1").arg(listener.localPort())
+                 : "ID недоступен");
+  own.setObjectName("own");
+  QPushButton copy(QIcon(":/icons/copy.svg"), "Копировать");
+  copy.setObjectName("copy");
+  copy.setAutoDefault(false);
+  copy.setEnabled(listener.localPort() != 0);
+  info.addWidget(&own);
+  info.addStretch();
+  info.addWidget(&copy);
+  layout.addWidget(&identity);
+  QObject::connect(&copy, &QPushButton::clicked, &dialog, [&] {
+    QApplication::clipboard()->setText(QString::number(listener.localPort()));
+    copy.setText("Скопировано");
+    QTimer::singleShot(1600, &copy, [&] { copy.setText("Копировать"); });
+  });
+  layout.addSpacing(3);
+  QFrame tabs;
+  tabs.setObjectName("switcher");
+  QHBoxLayout choices(&tabs);
+  choices.setContentsMargins(4, 4, 4, 4);
+  QPushButton byId("По ID"), manual("По IP");
+  manual.setObjectName("manual");
+  QButtonGroup modes;
+  for (auto button : {&byId, &manual}) {
+    button->setCheckable(true);
+    button->setAutoDefault(false);
+    modes.addButton(button);
+    choices.addWidget(button, 1);
+  }
+  byId.setChecked(true);
+  layout.addWidget(&tabs);
+  QLabel label("ID получателя");
+  layout.addWidget(&label);
   QComboBox users;
   users.setEditable(true);
   users.setInsertPolicy(QComboBox::NoInsert);
@@ -53,14 +99,9 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
   users.lineEdit()->setPlaceholderText("Выберите или введите ID");
   users.lineEdit()->setValidator(new QRegularExpressionValidator(
       QRegularExpression("[0-9]{0,5}"), &users));
-  users.setStyleSheet("QComboBox{padding:4px;} "
-                      "QLineEdit{border:none;font-size:17px;padding:4px;}");
   layout.addWidget(&users);
-
-  QCheckBox manual("Указать IP и порт вручную");
-  manual.setObjectName("manual");
   QWidget fields;
-  QFormLayout form(&fields);
+  QGridLayout form(&fields);
   form.setContentsMargins(0, 0, 0, 0);
   QLineEdit ip, port;
   ip.setObjectName("ip");
@@ -68,12 +109,17 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
   ip.setPlaceholderText("Например, 192.168.1.25");
   port.setPlaceholderText("1–65535");
   port.setValidator(new QIntValidator(1, 65535, &port));
-  form.addRow("IPv4 получателя", &ip);
-  form.addRow("Порт получателя", &port);
+  form.addWidget(new QLabel("IP-адрес"), 0, 0);
+  form.addWidget(new QLabel("Порт"), 0, 1);
+  form.addWidget(&ip, 1, 0);
+  form.addWidget(&port, 1, 1);
+  form.setColumnStretch(0, 2);
+  form.setColumnStretch(1, 1);
   fields.hide();
   layout.addWidget(&fields);
-  layout.addWidget(&manual);
   QLabel hint;
+  hint.setMinimumHeight(40);
+  hint.setObjectName("hint");
   hint.setWordWrap(true);
   layout.addWidget(&hint);
   QDialogButtonBox buttons(QDialogButtonBox::Cancel);
@@ -81,11 +127,9 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
   auto send = buttons.addButton("Отправить", QDialogButtonBox::AcceptRole);
   send->setObjectName("sendList");
   send->setDefault(true);
-  send->setStyleSheet(
-      "QPushButton{background:#16785f;color:white;border:0;padding:9px 18px;} "
-      "QPushButton:hover{background:#119473;} "
-      "QPushButton:disabled{background:#859b94;}");
-  layout.addSpacing(6);
+  send->setIcon(QIcon(":/icons/send.svg"));
+  send->setIconSize(QSize(18, 18));
+  layout.addSpacing(4);
   layout.addWidget(&buttons);
   QMap<int, QString> known;
   bool chosen = false;
@@ -108,8 +152,8 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
       else if (host.isLoopback() && number == listener.localPort())
         hint.setText("Это ваш ID. Выберите другой порт.");
       else {
-        hint.setText("Для обмена между компьютерами получателю нужно включить "
-                     "приём по сети. Доставка не подтверждается.");
+        hint.setText("Попросите получателя включить "
+                     "приём по сети.");
         send->setEnabled(true);
       }
     } else if (!listener.localPort())
@@ -125,8 +169,7 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
       hint.setText(
           "Откройте второй список на этом компьютере. Его ID появится здесь.");
     else
-      hint.setText(
-          "Выберите ID из списка. Свой ID получатель увидит внизу окна.");
+      hint.setText("Получатель найдёт свой ID внизу окна приложения.");
   };
   auto refresh = [&] {
     auto peers = recipients(dir, listener.localPort());
@@ -150,7 +193,8 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
                    [&] { chosen = true; });
   QObject::connect(&users, &QComboBox::editTextChanged, &dialog, validate);
 
-  QObject::connect(&manual, &QCheckBox::toggled, &dialog, [&](bool on) {
+  QObject::connect(&manual, &QPushButton::toggled, &dialog, [&](bool on) {
+    label.setVisible(!on);
     users.setVisible(!on);
     fields.setVisible(on);
     if (on)
