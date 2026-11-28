@@ -67,7 +67,7 @@ int runWindow(QApplication &app) {
   category->setMinimumContentsLength(12);
   category->setSizeAdjustPolicy(
       QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  auto pending = new QCheckBox("Только нужное");
+  auto pending = new QCheckBox("Скрыть купленные");
   row->addWidget(search, 2);
   row->addWidget(category, 1);
   row->addWidget(pending);
