@@ -1,1 +1,1 @@
-<RCC><qresource prefix="/"><file alias="add.svg">icons/add.svg</file><file>styles/theme.qss</file><file alias="starter.json">../sample.json</file><file>icons/copy.svg</file><file>icons/send.svg</file><file>icons/arrow.svg</file><file>styles/share.qss</file></qresource></RCC>
+<RCC><qresource prefix="/"><file alias="add.svg">icons/add.svg</file><file>styles/theme.qss</file><file alias="starter.json">../sample.json</file><file>icons/copy.svg</file><file>icons/send.svg</file><file>icons/arrow.svg</file><file>styles/share.qss</file><file>icons/check.svg</file></qresource></RCC>

@@ -12,3 +12,16 @@ QPushButton#step:hover{background:#119473;}
 QPushButton#step:pressed{background:#105344;}
 QPushButton#step:disabled{background:transparent;color:#899c96;border:1px solid #99afa8;}
 QSpinBox{background:%3;font-size:16px;}
+
+QCheckBox {spacing:8px;}
+QCheckBox::indicator, QMenu::indicator:non-exclusive {
+    width:16px; height:16px;
+    border:2px solid #000000;
+    border-radius:4px;
+    background-color:#ffffff;
+    image:none;
+}
+QCheckBox::indicator:checked, QMenu::indicator:non-exclusive:checked {
+    background-color:#91e7ca;
+    image:url(:/icons/check.svg);
+}
