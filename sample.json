@@ -3,36 +3,42 @@
     "name": "Молоко",
     "category": "Молочные продукты",
     "quantity": 1,
-    "bought": false
+    "bought": false,
+    "priceKopecks": 8990
   },
   {
     "name": "Кефир",
     "category": "Молочные продукты",
     "quantity": 2,
-    "bought": true
+    "bought": true,
+    "priceKopecks": 9490
   },
   {
     "name": "Яблоки",
     "category": "Фрукты",
     "quantity": 3,
-    "bought": false
+    "bought": false,
+    "priceKopecks": 14990
   },
   {
     "name": "Бананы",
     "category": "Фрукты",
     "quantity": 1,
-    "bought": false
+    "bought": false,
+    "priceKopecks": 12990
   },
   {
     "name": "Хлеб",
     "category": "Выпечка",
     "quantity": 2,
-    "bought": true
+    "bought": true,
+    "priceKopecks": 5490
   },
   {
     "name": "Булочки",
     "category": "Выпечка",
     "quantity": 3,
-    "bought": false
+    "bought": false,
+    "priceKopecks": 3590
   }
 ]

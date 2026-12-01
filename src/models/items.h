@@ -1,15 +1,19 @@
 #pragma once
 #include <QtSql>
 #include <QtWidgets>
+QString money(qint64 kopecks);
 struct Item {
   QString name, category;
   int quantity;
   bool bought;
+  int price = 0;
+  qint64 amount() const { return qint64(price) * quantity; }
   QJsonObject json() const {
     return {{"name", name},
             {"category", category},
             {"quantity", quantity},
-            {"bought", bought}};
+            {"bought", bought},
+            {"priceKopecks", price}};
   }
 };
 class Items : public QSqlTableModel {

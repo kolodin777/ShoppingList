@@ -1,9 +1,16 @@
 #include "items.h"
+QString money(qint64 k) {
+  auto rub = QString::number(k / 100);
+  for (int i = rub.size() - 3; i > 0; i -= 3)
+    rub.insert(i, QChar(0x202f));
+  return rub + QString(",%1 ₽").arg(k % 100, 2, 10, QChar('0'));
+}
 Items::Items() {
-  setTable("items");
+  setTable("shopping_summary");
   setSort(2, Qt::AscendingOrder);
-  QStringList headers = {"ID", "Товар", "Категория", "Кол-во", "Куплено"};
-  for (int i = 0; i < 5; i++)
+  QStringList headers = {"ID",      "Товар", "Категория", "Кол-во",
+                         "Куплено", "Цена",  "Сумма"};
+  for (int i = 0; i < headers.size(); i++)
     setHeaderData(i, Qt::Horizontal, headers[i]);
 }
 bool Items::reload() {
@@ -16,9 +23,24 @@ bool Items::reload() {
 Item Items::at(int i) const {
   auto r = record(i);
   return {r.value(1).toString(), r.value(2).toString(), r.value(3).toInt(),
-          r.value(4).toBool()};
+          r.value(4).toBool(), r.value(5).toInt()};
 }
 QVariant Items::data(const QModelIndex &i, int role) const {
+  if (i.column() >= 5) {
+    if (role == Qt::DisplayRole)
+      return money(QSqlTableModel::data(i, Qt::EditRole).toLongLong());
+    if (role == Qt::TextAlignmentRole)
+      return int(Qt::AlignRight | Qt::AlignVCenter);
+    if (role == Qt::FontRole && i.column() == 6) {
+      QFont f;
+      f.setWeight(QFont::DemiBold);
+      return f;
+    }
+    if (role == Qt::ToolTipRole)
+      return data(i, Qt::DisplayRole);
+  }
+  if (role == Qt::TextAlignmentRole && (i.column() == 3 || i.column() == 4))
+    return int(Qt::AlignCenter);
   if (i.column() == 4 && role == Qt::DisplayRole)
     return QSqlTableModel::data(i, role).toBool() ? "✓  Да" : "○  Нет";
   if (role == Qt::FontRole &&

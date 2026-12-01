@@ -39,6 +39,22 @@ bool editItem(QWidget *parent, Item &x) {
   quantity->addWidget(&count, 1);
   quantity->addWidget(&plus);
   form.addRow("Количество", quantity);
+
+  QLineEdit price;
+  price.setPlaceholderText("Например, 89,90");
+  price.setValidator(new QRegularExpressionValidator(
+      QRegularExpression("[0-9]{1,6}([.,][0-9]{0,2})?"), &price));
+  if (x.price)
+    price.setText(QString::number(x.price / 100.0, 'f', 2).replace('.', ','));
+  form.addRow("Цена за шт., ₽", &price);
+  QLabel subtotal;
+  subtotal.setMinimumHeight(36);
+  form.addRow(&subtotal);
+  auto cents = [&] {
+    auto parts = price.text().split(QRegularExpression("[.,]"));
+    return parts.value(0).toInt() * 100 +
+           parts.value(1).leftJustified(2, '0').toInt();
+  };
   form.addRow(&bought);
   QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
   auto save = buttons.button(QDialogButtonBox::Save);
@@ -46,11 +62,23 @@ bool editItem(QWidget *parent, Item &x) {
   buttons.button(QDialogButtonBox::Cancel)->setText("Отмена");
   form.addRow(&buttons);
   auto check = [&] {
-    save->setEnabled(!name.text().trimmed().isEmpty() &&
+    int value = cents();
+    subtotal.setStyleSheet(value > 0
+                               ? "background:#daf5e9;color:#095741;border-"
+                                 "radius:8px;padding:0 12px;font-weight:600;"
+                               : "background:#fff1e7;color:#9a4016;border-"
+                                 "radius:8px;padding:0 12px;");
+    subtotal.setText(
+        value > 0 ? "Сумма    " + money(qint64(count.value()) * value)
+                  : (price.text().isEmpty() ? "Укажите цену за единицу"
+                                            : "Цена должна быть больше нуля"));
+    save->setEnabled(value > 0 && !name.text().trimmed().isEmpty() &&
                      !category.text().trimmed().isEmpty());
   };
   QObject::connect(&name, &QLineEdit::textChanged, check);
   QObject::connect(&category, &QLineEdit::textChanged, check);
+  QObject::connect(&price, &QLineEdit::textChanged, check);
+  QObject::connect(&count, &QSpinBox::valueChanged, check);
   check();
   QObject::connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
   QObject::connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
@@ -66,6 +94,6 @@ bool editItem(QWidget *parent, Item &x) {
   if (!d.exec())
     return false;
   x = {name.text().trimmed(), category.text().trimmed(), count.value(),
-       bought.isChecked()};
+       bought.isChecked(), cents()};
   return true;
 }

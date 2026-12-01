@@ -15,7 +15,7 @@ int runWindow(QApplication &app) {
                      : QStandardPaths::writableLocation(
                            QStandardPaths::AppLocalDataLocation);
   QMainWindow w;
-  w.resize(900, 620);
+  w.resize(990, 720);
   w.setWindowTitle("Список покупок");
   QUdpSocket socket;
   bool second = app.arguments().contains("--second");
@@ -27,6 +27,29 @@ int runWindow(QApplication &app) {
     socket.bind(QHostAddress::LocalHost, 0, QUdpSocket::DontShareAddress);
   QString base = dir + (second ? "/second" : "/main");
   QString path = base + ".db";
+  if (test && app.arguments().contains("--migration")) {
+    {
+      auto legacy = QSqlDatabase::addDatabase("QSQLITE", "legacy");
+      legacy.setDatabaseName(path);
+      if (!legacy.open())
+        return 17;
+      QSqlQuery q(legacy);
+      if (!q.exec(
+              "CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name "
+              "TEXT,category TEXT,quantity INTEGER,bought INTEGER)") ||
+          !q.exec("INSERT INTO items VALUES(27,'Молоко','Тест',3,1)"))
+        return 18;
+    }
+    QSqlDatabase::removeDatabase("legacy");
+    if (!initialize(path))
+      return 19;
+    Items migrated;
+    if (!migrated.reload() || migrated.rowCount() != 1 ||
+        !migrated.at(0).bought || migrated.at(0).amount() != 26970 ||
+        migrated.record(0).value(0).toInt() != 27)
+      return 20;
+    return QSqlQuery().exec("UPDATE items SET price=NULL") ? 21 : 0;
+  }
   if (dir.isEmpty() || !QDir().mkpath(dir) || !initialize(path)) {
     if (!test)
       QMessageBox::critical(&w, "SQLite", "Не удалось открыть базу " + path);
@@ -83,12 +106,27 @@ int runWindow(QApplication &app) {
   table->verticalHeader()->hide();
   table->verticalHeader()->setDefaultSectionSize(40);
   table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+
+  auto header = table->horizontalHeader();
+  header->moveSection(4, 6);
+  for (int col : {3, 4, 5, 6}) {
+    header->setSectionResizeMode(col, QHeaderView::Interactive);
+    header->resizeSection(col, col == 3   ? 90
+                               : col == 4 ? 110
+                               : col == 5 ? 122
+                                          : 140);
+  }
+  header->setMinimumSectionSize(80);
+  table->setStyleSheet("QTableView::item{padding:0 10px;}");
   table->setSelectionBehavior(QAbstractItemView::SelectRows);
   table->setSelectionMode(QAbstractItemView::SingleSelection);
   table->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table->setSortingEnabled(true);
   table->sortByColumn(2, Qt::AscendingOrder);
   layout->addWidget(table);
+
+  auto budget = new Budget;
+  layout->addWidget(budget);
   auto progress = new QProgressBar;
   layout->addWidget(progress);
   progress->hide();
@@ -142,12 +180,17 @@ int runWindow(QApplication &app) {
     QSet<QString> groups;
     summary->total = items.rowCount();
     summary->done = 0;
+    budget->total = budget->paid = 0;
     for (int i = 0; i < items.rowCount(); i++) {
       auto x = items.at(i);
       groups.insert(x.category);
       summary->done += x.bought;
+      budget->total += x.amount();
+      if (x.bought)
+        budget->paid += x.amount();
     }
     summary->update();
+    budget->update();
     auto old = filter.group;
     QSignalBlocker block(category);
     category->clear();
@@ -392,6 +435,18 @@ int runWindow(QApplication &app) {
         receive({}, packet.data(), QString("ID %1").arg(packet.senderPort()));
     }
   });
+  if (test && app.arguments().contains("--preview")) {
+    QSqlQuery().exec("INSERT INTO items(name,category,quantity,bought,price) "
+                     "VALUES('Молоко','Молочные "
+                     "продукты',2,1,8990),('Хлеб','Выпечка',1,0,5490),('Яблоки'"
+                     ",'Фрукты',3,0,14990),('Бананы','Фрукты',1,1,12990)");
+    reload();
+    w.show();
+    app.processEvents();
+    w.grab().save("budget.png");
+    QSqlQuery().exec("DELETE FROM items");
+    reload();
+  }
   if (test) {
     bool opened = false;
     QTimer::singleShot(0, &w, [&] {
@@ -406,10 +461,13 @@ int runWindow(QApplication &app) {
     transfer->trigger();
     if (!opened)
       return 12;
-    Item x{"Молоко", "Напитки", 2, false};
+    Item x{"Молоко", "Напитки", 2, false, 8990};
     auto db = QSqlDatabase::database();
     if (!writeItem(db, x) || !items.reload() || items.rowCount() != 1)
       return 2;
+    if (items.at(0).amount() != 17980 ||
+        items.index(0, 6).data(Qt::EditRole).toLongLong() != 17980)
+      return 14;
     x.bought = true;
     if (!writeItem(db, x, id(0)) || !items.reload() || !items.at(0).bought)
       return 3;
@@ -481,6 +539,13 @@ int runWindow(QApplication &app) {
         !receiver.waitForReadyRead(2000) ||
         receiver.receiveDatagram().data() != bytes)
       return 13;
+
+    auto invalidPrice = bytes;
+    invalidPrice.replace("8990", "0");
+    if (QtConcurrent::run(worker, path, QString(), invalidPrice)
+            .result()
+            .isEmpty())
+      return 15;
     auto bad = bytes.chopped(1) + ",{}]";
     if (QtConcurrent::run(worker, path, QString(), bad).result().isEmpty() ||
         !items.reload() || items.rowCount() != 1)
@@ -488,6 +553,9 @@ int runWindow(QApplication &app) {
     if (!QtConcurrent::run(worker, path, QString(), bytes).result().isEmpty() ||
         !items.reload() || items.rowCount() != 2)
       return 6;
+    reload();
+    if (budget->total != 35960 || budget->paid != 35960)
+      return 16;
     if (!QSqlQuery().exec("DELETE FROM items") || !items.reload() ||
         items.rowCount())
       return 7;
@@ -495,7 +563,16 @@ int runWindow(QApplication &app) {
     app.processEvents();
     return 0;
   }
-  notify("Автосохранение включено");
+
+  QSqlQuery version("PRAGMA user_version");
+  bool migrated = version.next() && version.value(0).toInt() == 1;
+  version.finish();
+  if (migrated) {
+    status->showMessage("Для прежних товаров указаны примерные цены. Проверьте "
+                        "их через «Изменить».");
+    QSqlQuery().exec("PRAGMA user_version=2");
+  } else
+    notify("Автосохранение включено");
   w.show();
   if (app.arguments().contains("--transfer"))
     QTimer::singleShot(0, transfer, &QAction::trigger);

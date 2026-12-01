@@ -8,9 +8,11 @@ int main(int argc, char **argv) {
   QString path = dir.filePath("test.db");
   if (!initialize(path))
     return 2;
+  if (writeItem(QSqlDatabase::database(), {"Test", "Food", 1, false, 0}))
+    return 3;
   QJsonArray a;
   for (int i = 0; i < 1000; i++)
-    a.append(Item{"Tea", "Food", 1, false}.json());
+    a.append(Item{"Tea", "Food", 1, false, 4900}.json());
   auto job =
       QtConcurrent::run(worker, path, QString(), QJsonDocument(a).toJson());
   job.waitForFinished();
