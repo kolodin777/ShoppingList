@@ -80,7 +80,25 @@ int runWindow(QApplication &app) {
   layout->setContentsMargins(18, 10, 18, 16);
   layout->setSpacing(12);
   auto summary = new Summary;
-  layout->addWidget(summary);
+  auto top = new QHBoxLayout;
+  layout->addLayout(top);
+  top->addWidget(summary, 1);
+  auto currency = new QFrame;
+  currency->setObjectName("currency");
+  auto tabs = new QHBoxLayout(currency);
+  tabs->setContentsMargins(4, 4, 4, 4);
+  tabs->setSpacing(2);
+  auto rub = new QPushButton("₽  RUB"), usd = new QPushButton("$  USD");
+  auto modes = new QButtonGroup(&w);
+  for (auto button : {rub, usd}) {
+    button->setCheckable(true);
+    button->setCursor(Qt::PointingHandCursor);
+    modes->addButton(button);
+    tabs->addWidget(button);
+  }
+  rub->setChecked(true);
+  usd->setToolTip("Пересчитать стоимость в доллары США");
+  top->addWidget(currency, 0, Qt::AlignVCenter);
   auto row = new QHBoxLayout;
   layout->addLayout(row);
   auto search = new QLineEdit;
@@ -185,9 +203,9 @@ int runWindow(QApplication &app) {
       auto x = items.at(i);
       groups.insert(x.category);
       summary->done += x.bought;
-      budget->total += x.amount();
+      budget->total += converted(x.amount(), items.rate);
       if (x.bought)
-        budget->paid += x.amount();
+        budget->paid += converted(x.amount(), items.rate);
     }
     summary->update();
     budget->update();
@@ -365,7 +383,90 @@ int runWindow(QApplication &app) {
       notify("Экспорт завершён");
   });
   QNetworkAccessManager manager;
-  net->addAction("Курс доллара", &w, [&] { requestRate(manager, rate); });
+
+  double saved = settings.value("usdRate").toDouble();
+  QDate date = settings.value("usdDate").toDate();
+  bool manual = settings.value("manualRate").toBool();
+  if (!date.isValid() || !(saved >= 0.01 && saved <= 999999))
+    saved = 0;
+  bool waiting = false;
+  auto display = [&](bool dollars) {
+    dollars = dollars && saved > 0;
+    (dollars ? usd : rub)->setChecked(true);
+    items.rate = dollars ? saved : 0;
+    budget->dollars = dollars;
+    w.setProperty("displayRate", items.rate);
+    settings.setValue("dollars", dollars);
+    rate->setText(dollars ? QString("1 $ = %1 ₽ · %2%3")
+                                .arg(saved, 0, 'f', 4)
+                                .arg(date.toString("dd.MM.yyyy"))
+                                .arg(manual ? " · вручную" : "")
+                          : QString());
+    reload();
+  };
+  auto saveRate = [&](double value, QDate day, bool entered) {
+    saved = value;
+    date = day;
+    manual = entered;
+    settings.setValue("usdRate", value);
+    settings.setValue("usdDate", day);
+    settings.setValue("manualRate", entered);
+    display(true);
+  };
+  auto updateRate = net->addAction("Обновить курс доллара");
+  auto enterRate = net->addAction("Указать курс вручную…");
+  auto inputRate = [&] {
+    bool ok = false;
+    auto value = QInputDialog::getDouble(&w, "Курс доллара",
+                                         "Сколько рублей за 1 доллар США?",
+                                         saved, 0.01, 999999, 4, &ok);
+    if (ok)
+      saveRate(value, QDate::currentDate(), true);
+  };
+  auto fetch = [&] {
+    if (waiting)
+      return;
+    waiting = true;
+    updateRate->setEnabled(false);
+    enterRate->setEnabled(false);
+    rate->setText("Загрузка курса…");
+    requestRate(manager, [&](double value, QDate day) {
+      waiting = false;
+      updateRate->setEnabled(true);
+      enterRate->setEnabled(true);
+      if (value > 0) {
+        if (usd->isChecked())
+          saveRate(value, day, false);
+        else
+          rate->clear();
+      } else if (usd->isChecked()) {
+        display(saved > 0);
+        if (saved > 0)
+          status->showMessage("Используется сохранённый курс", 6000);
+        else if (QMessageBox::question(
+                     &w, "Курс недоступен",
+                     "Не удалось загрузить курс. Ввести его вручную?") ==
+                 QMessageBox::Yes)
+          inputRate();
+      } else
+        rate->clear();
+    });
+  };
+  QObject::connect(rub, &QPushButton::clicked, &w, [&] { display(false); });
+  QObject::connect(usd, &QPushButton::clicked, &w, [&] {
+    if (saved > 0)
+      display(true);
+    if (!saved || (!manual && date < QDate::currentDate()))
+      fetch();
+  });
+  QObject::connect(updateRate, &QAction::triggered, &w, [&] {
+    usd->setChecked(true);
+    fetch();
+  });
+  QObject::connect(enterRate, &QAction::triggered, &w, inputRate);
+  if (saved > 0 && settings.value("dollars").toBool())
+    display(true);
+
   net->addAction("Открыть второй список", &w, [&] {
     QProcess::startDetached(app.applicationFilePath(), QStringList{"--second"});
   });
@@ -444,6 +545,10 @@ int runWindow(QApplication &app) {
     w.show();
     app.processEvents();
     w.grab().save("budget.png");
+    saveRate(90, QDate::currentDate(), true);
+    app.processEvents();
+    w.grab().save("usd.png");
+    display(false);
     QSqlQuery().exec("DELETE FROM items");
     reload();
   }
@@ -468,6 +573,17 @@ int runWindow(QApplication &app) {
     if (items.at(0).amount() != 17980 ||
         items.index(0, 6).data(Qt::EditRole).toLongLong() != 17980)
       return 14;
+    saveRate(90, QDate::currentDate(), true);
+    if (items.index(0, 5).data().toString() != "$1.00" ||
+        budget->total != 200 || items.at(0).price != 8990)
+      return 22;
+    rub->click();
+    if (budget->total != 17980 || items.rate != 0)
+      return 23;
+    usd->click();
+    if (budget->total != 200)
+      return 24;
+    rub->click();
     x.bought = true;
     if (!writeItem(db, x, id(0)) || !items.reload() || !items.at(0).bought)
       return 3;

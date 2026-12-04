@@ -40,6 +40,7 @@ bool editItem(QWidget *parent, Item &x) {
   quantity->addWidget(&plus);
   form.addRow("Количество", quantity);
 
+  double rate = parent->property("displayRate").toDouble();
   QLineEdit price;
   price.setPlaceholderText("Например, 89,90");
   price.setValidator(new QRegularExpressionValidator(
@@ -69,9 +70,15 @@ bool editItem(QWidget *parent, Item &x) {
                                : "background:#fff1e7;color:#9a4016;border-"
                                  "radius:8px;padding:0 12px;");
     subtotal.setText(
-        value > 0 ? "Сумма    " + money(qint64(count.value()) * value)
-                  : (price.text().isEmpty() ? "Укажите цену за единицу"
-                                            : "Цена должна быть больше нуля"));
+        value > 0
+            ? "Сумма    " + money(qint64(count.value()) * value) +
+                  (rate > 0 ? "   ≈ " +
+                                  money(converted(qint64(count.value()) * value,
+                                                  rate),
+                                        true)
+                            : QString())
+            : (price.text().isEmpty() ? "Укажите цену за единицу"
+                                      : "Цена должна быть больше нуля"));
     save->setEnabled(value > 0 && !name.text().trimmed().isEmpty() &&
                      !category.text().trimmed().isEmpty());
   };

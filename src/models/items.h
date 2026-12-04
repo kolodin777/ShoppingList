@@ -1,7 +1,10 @@
 #pragma once
 #include <QtSql>
 #include <QtWidgets>
-QString money(qint64 kopecks);
+QString money(qint64 minor, bool dollars = false);
+inline qint64 converted(qint64 kopecks, double rate) {
+  return rate > 0 ? qRound64(kopecks / rate) : kopecks;
+}
 struct Item {
   QString name, category;
   int quantity;
@@ -18,6 +21,7 @@ struct Item {
 };
 class Items : public QSqlTableModel {
 public:
+  double rate = 0;
   Items();
   bool reload();
   Item at(int i) const;

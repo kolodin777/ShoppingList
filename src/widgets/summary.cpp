@@ -46,7 +46,7 @@ void Budget::paintEvent(QPaintEvent *) {
     p.drawText(left + pad, 28, label);
     f.setWeight(QFont::DemiBold);
     f.setPixelSize(primary ? 29 : 22);
-    QString text = money(amount);
+    QString text = money(amount, dollars);
     while (f.pixelSize() > 11 &&
            QFontMetrics(f).horizontalAdvance(text) > space)
       f.setPixelSize(f.pixelSize() - 1);
@@ -63,6 +63,7 @@ void Budget::paintEvent(QPaintEvent *) {
   draw(0, a, "Итого по списку", total, true);
   draw(a, b, "Куплено", paid, false);
   draw(b, width(), "Осталось", total - paid, false);
-  setToolTip("Итого " + money(total) + " · Куплено " + money(paid) +
-             " · Осталось " + money(total - paid));
+  setToolTip("Итого " + money(total, dollars) + " · Куплено " +
+             money(paid, dollars) + " · Осталось " +
+             money(total - paid, dollars));
 }

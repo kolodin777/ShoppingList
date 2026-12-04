@@ -9,6 +9,7 @@ public:
 
 class Budget : public QWidget {
 public:
+  bool dollars = false;
   qint64 total = 0, paid = 0;
   Budget() {
     setMinimumHeight(94);

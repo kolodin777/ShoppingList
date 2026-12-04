@@ -1,17 +1,20 @@
 #include "rateclient.h"
-void requestRate(QNetworkAccessManager &net, QLabel *label) {
+void requestRate(QNetworkAccessManager &net,
+                 std::function<void(double, QDate)> done) {
   QNetworkRequest request(QUrl("https://www.cbr-xml-daily.ru/daily_json.js"));
   request.setTransferTimeout(10000);
-  label->setText("Загрузка курса…");
+
   auto reply = net.get(request);
-  QObject::connect(reply, &QNetworkReply::finished, label, [=] {
+  QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
     auto obj = QJsonDocument::fromJson(reply->readAll()).object();
     auto usd = obj["Valute"].toObject()["USD"].toObject();
-    double price = usd["Value"].toDouble();
-    label->setText(price > 0 ? QString("1 USD = %1 ₽ · %2")
-                                   .arg(price, 0, 'f', 2)
-                                   .arg(obj["Date"].toString().left(10))
-                             : "Курс недоступен");
+    double nominal = usd["Nominal"].toDouble(1);
+    double value = usd["Value"].toDouble() / nominal;
+    QDate date =
+        QDate::fromString(obj["Date"].toString().left(10), Qt::ISODate);
+    bool valid = reply->error() == QNetworkReply::NoError && date.isValid() &&
+                 value >= 0.01 && value <= 999999;
     reply->deleteLater();
+    done(valid ? value : 0, date);
   });
 }

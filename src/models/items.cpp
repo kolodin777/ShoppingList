@@ -1,9 +1,10 @@
 #include "items.h"
-QString money(qint64 k) {
+QString money(qint64 k, bool dollars) {
   auto rub = QString::number(k / 100);
   for (int i = rub.size() - 3; i > 0; i -= 3)
     rub.insert(i, QChar(0x202f));
-  return rub + QString(",%1 ₽").arg(k % 100, 2, 10, QChar('0'));
+  return (dollars ? "$" : "") + rub +
+         QString(dollars ? ".%1" : ",%1 ₽").arg(k % 100, 2, 10, QChar('0'));
 }
 Items::Items() {
   setTable("shopping_summary");
@@ -28,7 +29,9 @@ Item Items::at(int i) const {
 QVariant Items::data(const QModelIndex &i, int role) const {
   if (i.column() >= 5) {
     if (role == Qt::DisplayRole)
-      return money(QSqlTableModel::data(i, Qt::EditRole).toLongLong());
+      return money(
+          converted(QSqlTableModel::data(i, Qt::EditRole).toLongLong(), rate),
+          rate > 0);
     if (role == Qt::TextAlignmentRole)
       return int(Qt::AlignRight | Qt::AlignVCenter);
     if (role == Qt::FontRole && i.column() == 6) {
