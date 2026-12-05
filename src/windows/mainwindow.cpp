@@ -55,6 +55,15 @@ int runWindow(QApplication &app) {
       QMessageBox::critical(&w, "SQLite", "Не удалось открыть базу " + path);
     return 1;
   }
+  if (app.arguments().contains("--merge-existing")) {
+    auto db = QSqlDatabase::database();
+    if (!db.transaction() || !mergeDuplicates(db).isEmpty() || !db.commit()) {
+      db.rollback();
+      QMessageBox::warning(
+          &w, "Список покупок",
+          "Не удалось объединить повторы. Исходный список сохранён.");
+    }
+  }
   if (!second && !seedFirstList()) {
     if (!test)
       QMessageBox::warning(&w, "Список покупок",
@@ -351,12 +360,9 @@ int runWindow(QApplication &app) {
       return;
     if (QMessageBox::question(
             &w, !from.isEmpty() ? "Вам отправили список" : "Импорт",
-            !from.isEmpty()
-                ? QString("Список от %1. Добавить "
-                          "товары к вашим покупкам?")
-                      .arg(from)
-                : QString("Добавить товары в список? Повторный импорт создаст "
-                          "дубликаты.")) != QMessageBox::Yes)
+            (from.isEmpty() ? QString() : QString("Список от %1. ").arg(from)) +
+                "Добавить товары? У одинаковых позиций количество сложится.") !=
+        QMessageBox::Yes)
       return;
     progress->setValue(0);
     progress->show();
@@ -667,7 +673,7 @@ int runWindow(QApplication &app) {
         !items.reload() || items.rowCount() != 1)
       return 5;
     if (!QtConcurrent::run(worker, path, QString(), bytes).result().isEmpty() ||
-        !items.reload() || items.rowCount() != 2)
+        !items.reload() || items.rowCount() != 1 || items.at(0).quantity != 4)
       return 6;
     reload();
     if (budget->total != 35960 || budget->paid != 35960)

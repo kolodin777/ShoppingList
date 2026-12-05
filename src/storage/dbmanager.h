@@ -9,3 +9,5 @@ QString importData(QPromise<QString> &progress, QString path, QString file,
 void worker(QPromise<QString> &p, QString path, QString file, QByteArray bytes);
 
 bool seedFirstList();
+
+QString mergeDuplicates(QSqlDatabase db);

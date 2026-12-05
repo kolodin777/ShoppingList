@@ -88,6 +88,62 @@ QByteArray snapshot(const Items &items) {
     a.append(items.at(i).json());
   return QJsonDocument(a).toJson(QJsonDocument::Compact);
 }
+// The caller owns the transaction. Preserve the oldest row and its spelling.
+QString mergeDuplicates(QSqlDatabase db) {
+  using Key = std::tuple<QString, QString, int, bool>;
+  struct Group {
+    qint64 id;
+    int count;
+  };
+  QMap<Key, Group> groups;
+  QList<qint64> redundant;
+  QSet<qint64> changed;
+  QSqlQuery q(db);
+  if (!q.exec("SELECT id,name,category,price,bought,quantity FROM items ORDER "
+              "BY id"))
+    return q.lastError().text();
+  while (q.next()) {
+    auto id = q.value(0).toLongLong();
+    Key key{q.value(1).toString().simplified().toCaseFolded(),
+            q.value(2).toString().simplified().toCaseFolded(),
+            q.value(3).toInt(), q.value(4).toBool()};
+    int n = q.value(5).toInt();
+    auto it = groups.find(key);
+    if (it == groups.end()) {
+      groups.insert(key, {id, n});
+      continue;
+    }
+    if (n > 99999 - it->count)
+      return QString("«%1» — после объединения получится больше 99 999 единиц. "
+                     "Изменения отменены.")
+          .arg(q.value(1).toString());
+    it->count += n;
+    changed.insert(it->id);
+    redundant.append(id);
+  }
+  if (q.lastError().isValid())
+    return q.lastError().text();
+  q.finish();
+  if (redundant.isEmpty())
+    return {};
+  if (!q.prepare("UPDATE items SET quantity=? WHERE id=?"))
+    return q.lastError().text();
+  for (auto group : groups)
+    if (changed.contains(group.id)) {
+      q.bindValue(0, group.count);
+      q.bindValue(1, group.id);
+      if (!q.exec() || q.numRowsAffected() != 1)
+        return "Не удалось обновить количество.";
+    }
+  if (!q.prepare("DELETE FROM items WHERE id=?"))
+    return q.lastError().text();
+  for (auto id : redundant) {
+    q.bindValue(0, id);
+    if (!q.exec() || q.numRowsAffected() != 1)
+      return "Не удалось объединить повторы.";
+  }
+  return {};
+}
 QString importData(QPromise<QString> &progress, QString path, QString file,
                    QByteArray bytes) {
   progress.setProgressRange(0, 100);
@@ -126,6 +182,11 @@ QString importData(QPromise<QString> &progress, QString path, QString file,
           .arg(i + 1);
     }
     progress.setProgressValue(int(100LL * (i + 1) / a.size()));
+  }
+  auto issue = mergeDuplicates(db);
+  if (!issue.isEmpty()) {
+    db.rollback();
+    return issue;
   }
   if (!db.commit())
     return db.lastError().text();
