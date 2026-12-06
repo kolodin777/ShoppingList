@@ -10,10 +10,11 @@ int runWindow(QApplication &app) {
   app.setOrganizationName("ShoppingLab");
   app.setApplicationName("ShoppingList");
   bool test = app.arguments().contains("--test");
+  const bool demo = app.arguments().contains("--demo");
   QTemporaryDir tmp;
-  QString dir = test ? tmp.path()
-                     : QStandardPaths::writableLocation(
-                           QStandardPaths::AppLocalDataLocation);
+  QString dir = (test || demo) ? tmp.path()
+                               : QStandardPaths::writableLocation(
+                                     QStandardPaths::AppLocalDataLocation);
   QMainWindow w;
   w.resize(990, 720);
   w.setWindowTitle("Список покупок");
@@ -22,6 +23,8 @@ int runWindow(QApplication &app) {
   int port = second ? 45472 : 45471;
   if (second)
     w.setWindowTitle("Второй список покупок");
+  if (demo)
+    w.setWindowTitle(w.windowTitle() + " — Демо");
   if (!test &&
       !socket.bind(QHostAddress::LocalHost, port, QUdpSocket::DontShareAddress))
     socket.bind(QHostAddress::LocalHost, 0, QUdpSocket::DontShareAddress);
@@ -63,6 +66,14 @@ int runWindow(QApplication &app) {
           &w, "Список покупок",
           "Не удалось объединить повторы. Исходный список сохранён.");
     }
+  }
+  if (demo && !test && !second) {
+    if (!QSqlQuery().exec(
+            "INSERT INTO items(name,category,quantity,bought,price) "
+            "VALUES('Молоко','Молочные "
+            "продукты',2,1,8990),('Хлеб','Выпечка',1,0,5490),('Яблоки','Фрукты'"
+            ",3,0,14990),('Бананы','Фрукты',1,1,12990)"))
+      return 25;
   }
   if (!second && !seedFirstList()) {
     if (!test)
@@ -474,7 +485,10 @@ int runWindow(QApplication &app) {
     display(true);
 
   net->addAction("Открыть второй список", &w, [&] {
-    QProcess::startDetached(app.applicationFilePath(), QStringList{"--second"});
+    QStringList args{"--second"};
+    if (demo)
+      args << "--demo";
+    QProcess::startDetached(app.applicationFilePath(), args);
   });
 
   QUdpSocket lan;

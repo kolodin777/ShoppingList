@@ -28,3 +28,7 @@ target_link_libraries(test_import PRIVATE Qt6::Widgets Qt6::Sql Qt6::Concurrent)
 add_test(NAME bulk_import COMMAND test_import)
 add_test(NAME migration COMMAND ShoppingList --test --migration)
 set_tests_properties(migration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_items tests/test_items.cpp)
+target_link_libraries(test_items PRIVATE Qt6::Widgets Qt6::Sql)
+add_test(NAME item_totals COMMAND test_items)
