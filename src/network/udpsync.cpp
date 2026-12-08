@@ -2,7 +2,7 @@
 
 std::unique_ptr<QLockFile> registerWindow(const QString &dir, quint16 port,
                                           bool second) {
-  if (!port)
+  if (!port || dir.isEmpty() || !QDir().mkpath(dir))
     return {};
   auto lock = std::make_unique<QLockFile>(QDir(dir).filePath(
       QString("udp-%1-%2.lock").arg(second ? "second" : "main").arg(port)));

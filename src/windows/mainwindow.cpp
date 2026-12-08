@@ -6,15 +6,20 @@
 #include "widgets/summary.h"
 #include <QtConcurrent>
 #include <QtNetwork>
-int runWindow(QApplication &app) {
+int runWindow(QApplication &app, const QString &dataRoot) {
   app.setOrganizationName("ShoppingLab");
   app.setApplicationName("ShoppingList");
   bool test = app.arguments().contains("--test");
   const bool demo = app.arguments().contains("--demo");
   QTemporaryDir tmp;
-  QString dir = (test || demo) ? tmp.path()
-                               : QStandardPaths::writableLocation(
-                                     QStandardPaths::AppLocalDataLocation);
+  const QString root = dataRoot.isEmpty()
+                           ? QStandardPaths::writableLocation(
+                                 QStandardPaths::AppLocalDataLocation)
+                           : dataRoot;
+  const QString dir = (test || demo) ? tmp.path() : root;
+  // Share only the discovery files, never the temporary shopping databases.
+  const QString registry =
+      demo && !test ? QDir(root).filePath("demo-peers") : dir;
   QMainWindow w;
   w.resize(990, 720);
   w.setWindowTitle("Список покупок");
@@ -91,7 +96,7 @@ int runWindow(QApplication &app) {
         !initial.reload() || initial.rowCount() != 0)
       return 11;
   }
-  auto registration = registerWindow(dir, socket.localPort(), second);
+  auto registration = registerWindow(registry, socket.localPort(), second);
   QSettings settings(base + ".ini", QSettings::IniFormat);
   w.restoreGeometry(settings.value("geometry").toByteArray());
   auto body = new QWidget;
@@ -544,7 +549,7 @@ int runWindow(QApplication &app) {
     }
   });
   auto transfer = net->addAction("Поделиться списком", &w, [&] {
-    if (sendList(&w, socket, dir, snapshot(items)))
+    if (sendList(&w, socket, registry, snapshot(items)))
       notify("Список отправлен. Доставка не подтверждена.");
   });
   QObject::connect(&socket, &QUdpSocket::readyRead, &w, [&] {
