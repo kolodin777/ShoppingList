@@ -1,6 +1,6 @@
 ﻿# Проверки приложения
 
-После сборки выполните `ctest --test-dir build -C Release --output-on-failure`. Если каталог называется build-win или build-linux, замените build его именем. Для одного теста добавьте, например, `-R item_totals`.
+После сборки выполните `ctest --test-dir build -C Release --output-on-failure`. Если каталог называется build-win или build/linux, замените build его именем. Для одного теста добавьте, например, `-R item_totals`.
 
 ## Результаты контрольной сборки
 

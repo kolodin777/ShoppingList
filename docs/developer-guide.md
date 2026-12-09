@@ -24,12 +24,14 @@ CMake вызывает развёртывание Qt. Для переноса к
 
 ```bash
 sudo apt install build-essential cmake qt6-base-dev qt6-qpa-plugins libqt6sql6-sqlite libqt6svg6
-cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release
-cmake --build build-linux --parallel 3
-ctest --test-dir build-linux --output-on-failure
-cmake --install build-linux --prefix dist/linux
+cmake -S . -B build/linux -DCMAKE_BUILD_TYPE=Release
+cmake --build build/linux --parallel 3
+ctest --test-dir build/linux --output-on-failure
+cmake --install build/linux --prefix dist/linux
 ./dist/linux/bin/ShoppingList --demo
 ```
+
+Для запуска прямо из каталога сборки выполните `./build/linux/ShoppingList --demo`. Установка в dist нужна только для подготовки дистрибутива. Вспомогательные файлы Qt находятся внутри CMakeFiles. Для qmake в Qt Creator используйте отдельную папку сборки.
 
 В Linux сборка использует системную Qt. Для окна требуется графическая сессия, например WSLg. Для CTest у графических проверок задана платформа offscreen.
 

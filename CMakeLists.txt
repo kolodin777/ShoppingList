@@ -14,8 +14,20 @@ target_sources(ShoppingList PRIVATE resources/resources.qrc)
 install(TARGETS ShoppingList RUNTIME DESTINATION bin)
 install(FILES sample.json DESTINATION bin)
 if(WIN32)
-qt_generate_deploy_app_script(TARGET ShoppingList OUTPUT_SCRIPT deploy NO_UNSUPPORTED_PLATFORM_ERROR)
-install(SCRIPT ${deploy})
+    get_filename_component(compiler_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    set(deploy_options --compiler-runtime --no-translations --verbose 0)
+    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
+        list(APPEND deploy_options --include-plugins qoffscreen)
+    endif()
+    add_custom_command(TARGET ShoppingList POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E env "PATH=${compiler_dir};$ENV{PATH}"
+            "$<TARGET_FILE_DIR:Qt6::qmake>/windeployqt.exe"
+            ${deploy_options}
+            "$<TARGET_FILE:ShoppingList>"
+        COMMENT "Deploying Qt runtime for ShoppingList"
+        VERBATIM)
+    qt_generate_deploy_app_script(TARGET ShoppingList OUTPUT_SCRIPT deploy NO_UNSUPPORTED_PLATFORM_ERROR)
+    install(SCRIPT ${deploy})
 endif()
 enable_testing()
 add_test(NAME smoke COMMAND ShoppingList --test)
@@ -40,3 +52,9 @@ set_target_properties(test_demo PROPERTIES AUTORCC ON)
 target_link_libraries(test_demo PRIVATE shopping_ui)
 add_test(NAME demo_udp COMMAND test_demo --demo --transfer)
 set_tests_properties(demo_udp PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 25)
+
+# Keep Qt-generated files alongside the other CMake intermediates.
+foreach(target shopping_ui ShoppingList test_calculator test_import test_items test_demo)
+    set_target_properties(${target} PROPERTIES
+        AUTOGEN_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.dir/autogen")
+endforeach()

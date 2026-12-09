@@ -341,24 +341,25 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   });
   view->addAction("По категориям", table,
                   [=] { table->sortByColumn(2, Qt::AscendingOrder); });
-  auto dark = view->addAction("Тёмная тема");
-  dark->setCheckable(true);
+  auto switchTheme = view->addAction(QString());
   auto theme = [&](bool d) {
-    w.setProperty("darkMode", d);
-    settings.setValue("dark", d);
     QFile style(":/styles/theme.qss");
     if (!style.open(QIODevice::ReadOnly)) {
       notify("Не удалось загрузить оформление");
       return;
     }
+    w.setProperty("darkMode", d);
+    settings.setValue("dark", d);
+    switchTheme->setText(d ? "Светлая тема" : "Тёмная тема");
     app.setStyleSheet(QString::fromUtf8(style.readAll())
                           .arg(d ? "#1b2929" : "#edf4f1",
                                d ? "#edf4f1" : "#17332c",
                                d ? "#243737" : "#ffffff"));
   };
-  dark->setChecked(settings.value("dark", false).toBool());
-  QObject::connect(dark, &QAction::toggled, theme);
-  theme(dark->isChecked());
+  theme(settings.value("dark", false).toBool());
+  QObject::connect(switchTheme, &QAction::triggered, &w, [&] {
+    theme(!w.property("darkMode").toBool());
+  });
   QFutureWatcher<QString> watcher;
   QObject::connect(&watcher, &QFutureWatcher<QString>::progressValueChanged,
                    progress, &QProgressBar::setValue);
@@ -578,6 +579,14 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     reload();
   }
   if (test) {
+    if (switchTheme->text() != "Тёмная тема")
+      return 26;
+    switchTheme->trigger();
+    if (switchTheme->text() != "Светлая тема" || !settings.value("dark").toBool())
+      return 27;
+    switchTheme->trigger();
+    if (switchTheme->text() != "Тёмная тема" || settings.value("dark").toBool())
+      return 28;
     bool opened = false;
     QTimer::singleShot(0, &w, [&] {
       auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
