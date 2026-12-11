@@ -497,6 +497,57 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     QProcess::startDetached(app.applicationFilePath(), args);
   });
 
+  // A reply to an outgoing UDP request can traverse a stateful firewall.
+  const QByteArray requestList("ShoppingList/1 GET");
+  QUdpSocket request;
+  QTimer deadline;
+  deadline.setSingleShot(true);
+  QObject::connect(&deadline, &QTimer::timeout, &w, [&] {
+    request.close();
+    notify("Нет ответа. Проверьте IP, порт и приём по сети.");
+  });
+  QObject::connect(&request, &QUdpSocket::readyRead, &w, [&] {
+    while (request.hasPendingDatagrams()) {
+      auto packet = request.receiveDatagram();
+      if (packet.senderAddress() != request.peerAddress() ||
+          packet.senderPort() != request.peerPort() ||
+          packet.data().size() > 60000 ||
+          !QJsonDocument::fromJson(packet.data()).isArray())
+        continue;
+      deadline.stop();
+      request.close();
+      receive({}, packet.data(), packet.senderAddress().toString());
+      break;
+    }
+  });
+  net->addAction("Запросить список по IP", &w, [&] {
+    if (deadline.isActive()) {
+      notify("Ожидаем ответ на предыдущий запрос");
+      return;
+    }
+    const auto input = QInputDialog::getText(
+        &w, "Запросить список", "IP и порт из окна отправителя (например, 192.168.1.25:45471)\n"
+        "На его стороне должен быть включён приём по сети.").trimmed();
+    if (input.isEmpty())
+      return;
+    const auto parts = input.split(':');
+    QHostAddress host(parts.first());
+    quint16 number = parts.last().toUShort();
+    if (parts.size() != 2 || !number || host.protocol() != QAbstractSocket::IPv4Protocol ||
+        host.toString() != parts.first() || host.isMulticast() ||
+        host.isLoopback() || host == QHostAddress::AnyIPv4 || host == QHostAddress::Broadcast) {
+      error("Введите IPv4 и порт через двоеточие.");
+      return;
+    }
+    request.connectToHost(host, number);
+    if (request.write(requestList) != requestList.size()) {
+      request.close();
+      error("Не удалось отправить запрос.");
+      return;
+    }
+    deadline.start(30000);
+    notify("Запрос отправлен. Подтвердите передачу в другом окне.");
+  });
   QUdpSocket lan;
   auto incoming = net->addAction("Принимать списки по сети");
   incoming->setCheckable(true);
@@ -513,6 +564,16 @@ int runWindow(QApplication &app, const QString &dataRoot) {
           !address.isLoopback())
         addresses.append(address.toString());
     }
+#ifdef Q_OS_LINUX
+    // WSL also exposes a DNS address on lo. Prefer its routable interface.
+    if (qEnvironmentVariableIsSet("WSL_DISTRO_NAME")) {
+      for (const auto &entry : QNetworkInterface::interfaceFromName("eth0").addressEntries()) {
+        const auto ip = entry.ip().toString();
+        if (addresses.removeOne(ip))
+          addresses.prepend(ip);
+      }
+    }
+#endif
     if (addresses.isEmpty()) {
       incoming->setChecked(false);
       error("Нет доступного IPv4-адреса сети.");
@@ -544,6 +605,23 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   QObject::connect(&lan, &QUdpSocket::readyRead, &w, [&] {
     while (lan.hasPendingDatagrams()) {
       auto packet = lan.receiveDatagram();
+      if (packet.data() == requestList) {
+        if (!w.isEnabled() || QApplication::activeModalWidget())
+          continue;
+        const QString peer = packet.senderAddress().toString();
+        if (QMessageBox::question(&w, "Запрос списка",
+              QString("Отправить весь список на %1? Передача без шифрования.").arg(peer),
+              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+          continue;
+        const auto bytes = snapshot(items);
+        if (bytes.isEmpty() || bytes == "[]" || bytes.size() > 60000)
+          error("Для передачи нужен непустой список до 60 000 байт.");
+        else if (lan.writeDatagram(bytes, packet.senderAddress(), packet.senderPort()) != bytes.size())
+          error("Не удалось ответить на запрос.");
+        else
+          notify("Ответ отправлен. Подтвердите импорт у получателя.");
+        continue;
+      }
       if (packet.data().size() <= 60000 &&
           QJsonDocument::fromJson(packet.data()).isArray())
         receive({}, packet.data(), packet.senderAddress().toString());
