@@ -552,6 +552,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   auto incoming = net->addAction("Принимать списки по сети");
   incoming->setCheckable(true);
   auto endpoint = new QLabel;
+  endpoint->setTextInteractionFlags(Qt::TextSelectableByMouse);
   status->addPermanentWidget(endpoint);
   QObject::connect(incoming, &QAction::triggered, &w, [&](bool enabled) {
     lan.close();
@@ -559,31 +560,34 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     if (!enabled)
       return;
     QStringList addresses;
-    for (auto address : QNetworkInterface::allAddresses()) {
-      if (address.protocol() == QAbstractSocket::IPv4Protocol &&
-          !address.isLoopback())
-        addresses.append(address.toString());
-    }
-#ifdef Q_OS_LINUX
-    // WSL also exposes a DNS address on lo. Prefer its routable interface.
-    if (qEnvironmentVariableIsSet("WSL_DISTRO_NAME")) {
-      for (const auto &entry : QNetworkInterface::interfaceFromName("eth0").addressEntries()) {
-        const auto ip = entry.ip().toString();
-        if (addresses.removeOne(ip))
-          addresses.prepend(ip);
+    QHash<QString, QString> addressByLabel;
+    for (const auto &iface : QNetworkInterface::allInterfaces()) {
+      if (!iface.flags().testFlag(QNetworkInterface::IsUp) ||
+          iface.flags().testFlag(QNetworkInterface::IsLoopBack))
+        continue;
+      for (const auto &entry : iface.addressEntries()) {
+        const auto ip = entry.ip();
+        if (ip.protocol() != QAbstractSocket::IPv4Protocol || ip.isLoopback())
+          continue;
+        const auto label = iface.humanReadableName() + " · " + ip.toString();
+        addressByLabel.insert(label, ip.toString());
+        if (iface.name() == "eth0")
+          addresses.prepend(label);
+        else
+          addresses.append(label);
       }
     }
-#endif
     if (addresses.isEmpty()) {
       incoming->setChecked(false);
       error("Нет доступного IPv4-адреса сети.");
       return;
     }
-    QString selected =
+    const QString label =
         QInputDialog::getItem(&w, "Приём по сети",
                               "Выберите адрес этого компьютера в доверенной "
                               "сети.\nСписки передаются без шифрования.",
                               addresses, 0, false);
+    const auto selected = addressByLabel.value(label);
     if (selected.isEmpty()) {
       incoming->setChecked(false);
       return;
@@ -594,13 +598,8 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       error("Не удалось включить приём. " + lan.errorString());
       return;
     }
-    endpoint->setText(QString("%1:%2").arg(selected).arg(lan.localPort()));
-    QMessageBox::information(
-        &w, "Приём включён",
-        QString("Сообщите отправителю ваш IP %1 и порт %2.\nЧтобы отключить "
-                "приём, снимите галочку в меню «Сеть».")
-            .arg(selected)
-            .arg(lan.localPort()));
+    endpoint->setText(label + ":" + QString::number(lan.localPort()));
+    notify("Приём включён. IP и порт указаны справа.");
   });
   QObject::connect(&lan, &QUdpSocket::readyRead, &w, [&] {
     while (lan.hasPendingDatagrams()) {
