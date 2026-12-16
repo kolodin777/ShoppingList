@@ -25,13 +25,11 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   w.setWindowTitle("Список покупок");
   QUdpSocket socket;
   bool second = app.arguments().contains("--second");
-  int port = second ? 45472 : 45471;
   if (second)
     w.setWindowTitle("Второй список покупок");
   if (demo)
     w.setWindowTitle(w.windowTitle() + " — Демо");
-  if (!test &&
-      !socket.bind(QHostAddress::LocalHost, port, QUdpSocket::DontShareAddress))
+  if (!test)
     socket.bind(QHostAddress::LocalHost, 0, QUdpSocket::DontShareAddress);
   QString base = dir + (second ? "/second" : "/main");
   QString path = base + ".db";
@@ -526,7 +524,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       return;
     }
     const auto input = QInputDialog::getText(
-        &w, "Запросить список", "IP и порт из окна отправителя (например, 192.168.1.25:45471)\n"
+        &w, "Запросить список", "IP и порт из окна отправителя (например, 192.168.1.25:53826)\n"
         "На его стороне должен быть включён приём по сети.").trimmed();
     if (input.isEmpty())
       return;
