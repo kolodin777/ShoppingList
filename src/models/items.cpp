@@ -1,14 +1,15 @@
 #include "items.h"
+#include "core/constants.h"
 QString money(qint64 k, bool dollars) {
-  auto rub = QString::number(k / 100);
+  auto rub = QString::number(k / Money::minorUnitsPerMajor);
   for (int i = rub.size() - 3; i > 0; i -= 3)
     rub.insert(i, QChar(0x202f));
   return (dollars ? "$" : "") + rub +
-         QString(dollars ? ".%1" : ",%1 ₽").arg(k % 100, 2, 10, QChar('0'));
+         QString(dollars ? ".%1" : ",%1 ₽").arg(k % Money::minorUnitsPerMajor, 2, 10, QChar('0'));
 }
 Items::Items() {
   setTable("shopping_summary");
-  setSort(2, Qt::AscendingOrder);
+  setSort(Category, Qt::AscendingOrder);
   QStringList headers = {"ID",      "Товар", "Категория", "Кол-во",
                          "Куплено", "Цена",  "Сумма"};
   for (int i = 0; i < headers.size(); i++)
@@ -23,19 +24,19 @@ bool Items::reload() {
 }
 Item Items::at(int i) const {
   auto r = record(i);
-  return {r.value(1).toString(), r.value(2).toString(), r.value(3).toInt(),
-          r.value(4).toBool(), r.value(5).toInt()};
+  return {r.value(Name).toString(), r.value(Category).toString(), r.value(Quantity).toInt(),
+          r.value(Bought).toBool(), r.value(Price).toInt()};
 }
 QVariant Items::data(const QModelIndex &i, int role) const {
-  if (i.column() >= 5) {
+  if (i.column() >= Price) {
     if (role == Qt::DisplayRole) {
       auto item = at(i.row());
-      return money(i.column() == 5 ? converted(item.price, rate)
-                                   : item.amount(rate), rate > 0);
+      return money(i.column() == Price ? converted(item.price, m_rate)
+                                   : item.amount(m_rate), m_rate > 0);
     }
     if (role == Qt::TextAlignmentRole)
       return int(Qt::AlignRight | Qt::AlignVCenter);
-    if (role == Qt::FontRole && i.column() == 6) {
+    if (role == Qt::FontRole && i.column() == Amount) {
       QFont f;
       f.setWeight(QFont::DemiBold);
       return f;
@@ -43,14 +44,14 @@ QVariant Items::data(const QModelIndex &i, int role) const {
     if (role == Qt::ToolTipRole)
       return data(i, Qt::DisplayRole);
   }
-  if (role == Qt::TextAlignmentRole && (i.column() == 3 || i.column() == 4))
+  if (role == Qt::TextAlignmentRole && (i.column() == Quantity || i.column() == Bought))
     return int(Qt::AlignCenter);
-  if (i.column() == 4 && role == Qt::DisplayRole)
+  if (i.column() == Bought && role == Qt::DisplayRole)
     return QSqlTableModel::data(i, role).toBool() ? "✓  Да" : "○  Нет";
   if (role == Qt::FontRole &&
-      QSqlTableModel::data(index(i.row(), 4), Qt::DisplayRole).toBool()) {
+      QSqlTableModel::data(index(i.row(), Bought), Qt::DisplayRole).toBool()) {
     QFont f;
-    f.setStrikeOut(i.column() == 1);
+    f.setStrikeOut(i.column() == Name);
     return f;
   }
   return QSqlTableModel::data(i, role);
@@ -58,6 +59,6 @@ QVariant Items::data(const QModelIndex &i, int role) const {
 void Filter::refresh() { invalidate(); }
 bool Filter::filterAcceptsRow(int row, const QModelIndex &) const {
   auto x = static_cast<Items *>(sourceModel())->at(row);
-  return x.name.contains(text, Qt::CaseInsensitive) &&
-         (group.isEmpty() || x.category == group) && (!pending || !x.bought);
+  return x.name.contains(m_text, Qt::CaseInsensitive) &&
+         (m_group.isEmpty() || x.category == m_group) && (!m_pending || !x.bought);
 }

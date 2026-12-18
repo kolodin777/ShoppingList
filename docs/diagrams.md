@@ -112,9 +112,9 @@ classDiagram
         at(int row) Item
     }
     class Filter {
-        QString text
-        QString group
-        bool pending
+        QString m_text
+        QString m_group
+        bool m_pending
     }
     QSqlTableModel <|-- Items
     QSortFilterProxyModel <|-- Filter

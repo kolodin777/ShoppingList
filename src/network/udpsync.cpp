@@ -1,4 +1,5 @@
 ﻿#include "udpsync.h"
+#include "core/constants.h"
 
 std::unique_ptr<QLockFile> registerWindow(const QString &dir, quint16 port,
                                           bool second) {
@@ -18,7 +19,7 @@ static QMap<int, QString> recipients(const QString &dir, int own) {
     auto match =
         QRegularExpression("^udp-(main|second)-([0-9]+)[.]lock$").match(file);
     int port = match.captured(2).toInt();
-    if (!port || port == own || port > 65535)
+    if (!port || port == own || port > Limits::maxPort)
       continue;
     QLockFile probe(folder.filePath(file));
     probe.setStaleLockTime(0);
@@ -70,7 +71,7 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
   QObject::connect(&copy, &QPushButton::clicked, &dialog, [&] {
     QApplication::clipboard()->setText(QString::number(listener.localPort()));
     copy.setText("Скопировано");
-    QTimer::singleShot(1600, &copy, [&] { copy.setText("Копировать"); });
+    QTimer::singleShot(Timing::copyFeedbackMs, &copy, [&] { copy.setText("Копировать"); });
   });
   layout.addSpacing(3);
   QFrame tabs;
@@ -108,7 +109,7 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
   port.setObjectName("port");
   ip.setPlaceholderText("Например, 192.168.1.25");
   port.setPlaceholderText("1–65535");
-  port.setValidator(new QIntValidator(1, 65535, &port));
+  port.setValidator(new QIntValidator(1, Limits::maxPort, &port));
   form.addWidget(new QLabel("IP-адрес"), 0, 0);
   form.addWidget(new QLabel("Порт"), 0, 1);
   form.addWidget(&ip, 1, 0);
@@ -138,7 +139,7 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
     send->setEnabled(false);
     if (bytes.isEmpty() || bytes == "[]")
       hint.setText("Сначала добавьте товары в список.");
-    else if (bytes.size() > 60000)
+    else if (bytes.size() > Limits::maxUdpBytes)
       hint.setText("Список слишком большой. Экспортируйте его в JSON.");
     else if (manual.isChecked()) {
       QHostAddress host(ip.text().trimmed());
@@ -209,7 +210,7 @@ bool sendList(QWidget *parent, QUdpSocket &listener, const QString &dir,
   QTimer scan;
   QObject::connect(&scan, &QTimer::timeout, &dialog, refresh);
   refresh();
-  scan.start(1000);
+  scan.start(Timing::peerScanMs);
   QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog,
                    &QDialog::reject);
   QObject::connect(send, &QPushButton::clicked, &dialog, [&] {

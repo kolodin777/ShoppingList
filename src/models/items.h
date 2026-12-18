@@ -23,7 +23,9 @@ struct Item {
 };
 class Items : public QSqlTableModel {
 public:
-  double rate = 0;
+  // Column order in the shopping_summary view.
+  enum Column { Id, Name, Category, Quantity, Bought, Price, Amount };
+  double m_rate = 0;
   Items();
   bool reload();
   Item at(int i) const;
@@ -31,8 +33,8 @@ public:
 };
 class Filter : public QSortFilterProxyModel {
 public:
-  QString text, group;
-  bool pending = false;
+  QString m_text, m_group;
+  bool m_pending = false;
   void refresh();
   bool filterAcceptsRow(int row, const QModelIndex &) const override;
 };

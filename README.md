@@ -185,7 +185,8 @@ ShoppingList/
 │   ├── main.cpp
 │   ├── calculator_main.cpp
 │   │
-│   ├── core/                    Бизнес-логика калькулятора
+│   ├── core/                    Общие константы и калькулятор
+│   │   ├── constants.h
 │   │   ├── calculator.h
 │   │   └── calculator.cpp
 │   │
@@ -266,6 +267,8 @@ ctest --test-dir build/linux --output-on-failure
 | `demo_udp` | Поиск получателя, передачу между двумя демо-процессами и суммы в базе второго окна |
 
 Для проверки только демо-обмена в Linux выполните `ctest --test-dir build/linux -R demo_udp --output-on-failure`. Этот тест запускает два процесса в одной ОС. Передачу между Windows и WSL проверяют отдельно.
+
+[Проверка памяти в Linux с AddressSanitizer](docs/tests.md#проверка-памяти-в-linux)
 
 ## Документация
 

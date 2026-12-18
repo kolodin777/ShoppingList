@@ -6,25 +6,27 @@ void Summary::paintEvent(QPaintEvent *) {
   p.setPen(QPen(QColor("#91aba4"), 6));
   p.drawEllipse(6, 10, 54, 54);
   p.setPen(QPen(QColor("#13b88c"), 6, Qt::SolidLine, Qt::RoundCap));
-  if (total)
-    p.drawArc(6, 10, 54, 54, 1440, -5760 * done / total);
+  constexpr int unitsPerDegree = 16; // QPainter measures angles in sixteenths.
+  if (m_total)
+    p.drawArc(6, 10, 54, 54, 90 * unitsPerDegree,
+              int(-360LL * unitsPerDegree * m_done / m_total));
   p.setPen(palette().text().color());
   auto f = font();
   f.setPixelSize(21);
   f.setBold(true);
   p.setFont(f);
   p.drawText(80, 32,
-             total ? (total == done
+             m_total ? (m_total == m_done
                           ? "Всё куплено!"
-                          : QString("Осталось купить: %1").arg(total - done))
+                          : QString("Осталось купить: %1").arg(m_total - m_done))
                    : "Список покупок");
   f.setPixelSize(14);
   f.setBold(false);
   p.setFont(f);
-  QString caption = total ? QString("Куплено %1 из %2 позиций").arg(done).arg(total)
+  QString caption = m_total ? QString("Куплено %1 из %2 позиций").arg(m_done).arg(m_total)
                           : "Нажмите «Добавить», чтобы начать";
-  if (!category.isEmpty())
-    caption += " · " + category;
+  if (!m_category.isEmpty())
+    caption += " · " + m_category;
   p.drawText(80, 57, p.fontMetrics().elidedText(caption, Qt::ElideRight,
                                                qMax(0, width() - 84)));
 }
@@ -38,10 +40,10 @@ void Budget::paintEvent(QPaintEvent *) {
   p.setBrush(bg);
   p.setPen(Qt::NoPen);
   p.drawRoundedRect(rect(), 16, 16);
-  const bool scoped = !category.isEmpty();
-  const QString title = scoped ? "Итого по категории «" + category + "»"
+  const bool scoped = !m_category.isEmpty();
+  const QString title = scoped ? "Итого по категории «" + m_category + "»"
                                : "Итого по списку";
-  const QString comparison = "Весь список  " + money(listTotal, dollars);
+  const QString comparison = "Весь список  " + money(m_listTotal, m_dollars);
   auto draw = [&](int left, int right, QString label, qint64 amount,
                   bool primary) {
     int pad = width() > 650 ? 24 : 12;
@@ -55,7 +57,7 @@ void Budget::paintEvent(QPaintEvent *) {
                p.fontMetrics().elidedText(label, Qt::ElideRight, space));
     f.setWeight(QFont::DemiBold);
     f.setPixelSize(primary ? 29 : 22);
-    QString text = money(amount, dollars);
+    QString text = money(amount, m_dollars);
     while (f.pixelSize() > 11 &&
            QFontMetrics(f).horizontalAdvance(text) > space)
       f.setPixelSize(f.pixelSize() - 1);
@@ -78,10 +80,10 @@ void Budget::paintEvent(QPaintEvent *) {
   };
   int a = width() * (scoped ? 42 : 36) / 100;
   int b = (width() + a) / 2;
-  draw(0, a, title, total, true);
-  draw(a, b, "Куплено", paid, false);
-  draw(b, width(), "Осталось", total - paid, false);
-  setToolTip(title + " " + money(total, dollars) + " · Куплено " +
-             money(paid, dollars) + " · Осталось " +
-             money(total - paid, dollars) + (scoped ? "\n" + comparison : QString()));
+  draw(0, a, title, m_total, true);
+  draw(a, b, "Куплено", m_paid, false);
+  draw(b, width(), "Осталось", m_total - m_paid, false);
+  setToolTip(title + " " + money(m_total, m_dollars) + " · Куплено " +
+             money(m_paid, m_dollars) + " · Осталось " +
+             money(m_total - m_paid, m_dollars) + (scoped ? "\n" + comparison : QString()));
 }

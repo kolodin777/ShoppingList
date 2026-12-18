@@ -2,7 +2,7 @@
 #include "models/items.h"
 class Keys : public QObject {
 public:
-  std::function<void()> remove, edit, toggle;
+  std::function<void()> m_remove, m_edit, m_toggle;
   bool eventFilter(QObject *, QEvent *e) override {
     if (e->type() != QEvent::KeyPress)
       return false;
@@ -10,14 +10,14 @@ public:
     switch (k->key()) {
     case Qt::Key_Delete:
       if (!k->isAutoRepeat())
-        remove();
+        m_remove();
       return true;
     case Qt::Key_Return:
-      edit();
+      m_edit();
       return true;
     case Qt::Key_Space:
       if (!k->isAutoRepeat())
-        toggle();
+        m_toggle();
       return true;
     default:
       return false;

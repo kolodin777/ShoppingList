@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "core/constants.h"
 #include "api/rateclient.h"
 #include "editor.h"
 #include "network/udpsync.h"
@@ -141,7 +142,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   filter.setSortRole(Qt::EditRole);
   auto table = new QTableView;
   table->setModel(&filter);
-  table->hideColumn(0);
+  table->hideColumn(Items::Id);
   table->setShowGrid(false);
   table->setAlternatingRowColors(true);
   table->verticalHeader()->hide();
@@ -149,12 +150,12 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
 
   auto header = table->horizontalHeader();
-  header->moveSection(4, 6);
-  for (int col : {3, 4, 5, 6}) {
+  header->moveSection(Items::Bought, Items::Amount);
+  for (int col : {Items::Quantity, Items::Bought, Items::Price, Items::Amount}) {
     header->setSectionResizeMode(col, QHeaderView::Interactive);
-    header->resizeSection(col, col == 3   ? 90
-                               : col == 4 ? 110
-                               : col == 5 ? 122
+    header->resizeSection(col, col == Items::Quantity   ? 90
+                               : col == Items::Bought ? 110
+                               : col == Items::Price ? 122
                                           : 140);
   }
   header->setMinimumSectionSize(80);
@@ -163,7 +164,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   table->setSelectionMode(QAbstractItemView::SingleSelection);
   table->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table->setSortingEnabled(true);
-  table->sortByColumn(2, Qt::AscendingOrder);
+  table->sortByColumn(Items::Category, Qt::AscendingOrder);
   layout->addWidget(table);
 
   auto budget = new Budget;
@@ -183,18 +184,18 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   auto tick = [=] { clock->setText(QTime::currentTime().toString("HH:mm")); };
   QObject::connect(&timer, &QTimer::timeout, tick);
   tick();
-  timer.start(1000);
+  timer.start(Timing::clockTickMs);
   auto notify = [&](QString s) {
     QFile log(dir + "/log.txt");
     if (log.open(QIODevice::Append))
       log.write(
           (QDateTime::currentDateTime().toString(Qt::ISODate) + " " + s + "\n")
               .toUtf8());
-    status->showMessage(s, 5000);
+    status->showMessage(s, Timing::notificationMs);
     auto effect = new QGraphicsOpacityEffect;
     summary->setGraphicsEffect(effect);
     auto anim = new QPropertyAnimation(effect, "opacity", effect);
-    anim->setDuration(320);
+    anim->setDuration(Timing::progressFadeMs);
     anim->setStartValue(0.35);
     anim->setEndValue(1.0);
     anim->start(QAbstractAnimation::DeleteWhenStopped);
@@ -219,19 +220,19 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   Totals all;
   QMap<QString, Totals> groups;
   auto apply = [&] {
-    filter.text = search->text().trimmed();
-    filter.group =
+    filter.m_text = search->text().trimmed();
+    filter.m_group =
         category->currentIndex() > 0 ? category->currentText() : QString();
-    filter.pending = pending->isChecked();
+    filter.m_pending = pending->isChecked();
     filter.refresh();
-    const auto selectedTotals = filter.group.isEmpty() ? all : groups.value(filter.group);
-    summary->category = budget->category = filter.group;
-    summary->total = selectedTotals.count;
-    summary->done = selectedTotals.bought;
-    budget->total = selectedTotals.total;
-    budget->paid = selectedTotals.paid;
-    budget->listTotal = all.total;
-    budget->setMinimumHeight(filter.group.isEmpty() ? 94 : 110);
+    const auto selectedTotals = filter.m_group.isEmpty() ? all : groups.value(filter.m_group);
+    summary->m_category = budget->m_category = filter.m_group;
+    summary->m_total = selectedTotals.count;
+    summary->m_done = selectedTotals.bought;
+    budget->m_total = selectedTotals.total;
+    budget->m_paid = selectedTotals.paid;
+    budget->m_listTotal = all.total;
+    budget->setMinimumHeight(filter.m_group.isEmpty() ? 94 : 110);
     summary->update();
     budget->update();
   };
@@ -247,10 +248,10 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     groups.clear();
     for (int i = 0; i < items.rowCount(); ++i) {
       const auto item = items.at(i);
-      all.add(item, items.rate);
-      groups[item.category].add(item, items.rate);
+      all.add(item, items.m_rate);
+      groups[item.category].add(item, items.m_rate);
     }
-    auto old = filter.group;
+    auto old = filter.m_group;
     QSignalBlocker block(category);
     category->clear();
     category->addItem("Все категории");
@@ -279,7 +280,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       notify("Выберите товар");
     return i.row();
   };
-  auto id = [&](int i) { return items.record(i).value(0).toInt(); };
+  auto id = [&](int i) { return items.record(i).value(Items::Id).toInt(); };
   auto changed = [&](bool ok, QString message) {
     if (!ok) {
       error("Не удалось записать изменения в SQLite");
@@ -303,21 +304,21 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       return;
     Item x =
         add ? Item{"",
-                   filter.group.isEmpty() ? QString("Продукты") : filter.group,
+                   filter.m_group.isEmpty() ? QString("Продукты") : filter.m_group,
                    1, false}
             : items.at(i);
     int key = add ? 0 : id(i);
     if (!editItem(&w, x))
       return;
     search->clear();
-    if (x.category != filter.group)
+    if (x.category != filter.m_group)
       category->setCurrentIndex(0);
     pending->setChecked(false);
     save(x, key, add ? "Товар добавлен" : "Товар изменён");
   };
   Keys keys;
-  keys.edit = [&] { edit(false); };
-  keys.remove = [&] {
+  keys.m_edit = [&] { edit(false); };
+  keys.m_remove = [&] {
     int i = selected();
     if (i < 0)
       return;
@@ -332,7 +333,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       changed(q.exec() && q.numRowsAffected() == 1, "Товар удалён");
     }
   };
-  keys.toggle = [&] {
+  keys.m_toggle = [&] {
     int i = selected();
     if (i < 0)
       return;
@@ -344,16 +345,16 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   action("Добавить", "Ctrl+N", [&] {
     edit(true);
   })->setIcon(QIcon(":/add.svg"));
-  action("Изменить", "Ctrl+E", keys.edit);
-  action("Куплено", "Ctrl+B", keys.toggle);
-  action("Удалить", "Ctrl+D", keys.remove);
+  action("Изменить", "Ctrl+E", keys.m_edit);
+  action("Куплено", "Ctrl+B", keys.m_toggle);
+  action("Удалить", "Ctrl+D", keys.m_remove);
   QObject::connect(table, &QTableView::doubleClicked, [&](QModelIndex i) {
-    if (i.column() != 4)
-      keys.edit();
+    if (i.column() != Items::Bought)
+      keys.m_edit();
   });
   QObject::connect(table, &QTableView::clicked, [&](QModelIndex i) {
-    if (i.column() == 4)
-      keys.toggle();
+    if (i.column() == Items::Bought)
+      keys.m_toggle();
   });
   list->addAction("Сохранить", QKeySequence::Save, &w, [&] {
     settings.sync();
@@ -364,7 +365,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     search->selectAll();
   });
   view->addAction("По категориям", table,
-                  [=] { table->sortByColumn(2, Qt::AscendingOrder); });
+                  [=] { table->sortByColumn(Items::Category, Qt::AscendingOrder); });
   auto switchTheme = view->addAction(QString());
   auto theme = [&](bool d) {
     QFile style(":/styles/theme.qss");
@@ -434,15 +435,15 @@ int runWindow(QApplication &app, const QString &dataRoot) {
   double saved = settings.value("usdRate").toDouble();
   QDate date = settings.value("usdDate").toDate();
   bool manual = settings.value("manualRate").toBool();
-  if (!date.isValid() || !(saved >= 0.01 && saved <= 999999))
+  if (!date.isValid() || !(saved >= Limits::minRate && saved <= Limits::maxRate))
     saved = 0;
   bool waiting = false;
   auto display = [&](bool dollars) {
     dollars = dollars && saved > 0;
     (dollars ? usd : rub)->setChecked(true);
-    items.rate = dollars ? saved : 0;
-    budget->dollars = dollars;
-    w.setProperty("displayRate", items.rate);
+    items.m_rate = dollars ? saved : 0;
+    budget->m_dollars = dollars;
+    w.setProperty("displayRate", items.m_rate);
     settings.setValue("dollars", dollars);
     rate->setText(dollars ? QString("1 $ = %1 ₽ · %2%3")
                                 .arg(saved, 0, 'f', 4)
@@ -466,7 +467,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     bool ok = false;
     auto value = QInputDialog::getDouble(&w, "Курс доллара",
                                          "Сколько рублей за 1 доллар США?",
-                                         saved, 0.01, 999999, 4, &ok);
+                                         saved, Limits::minRate, Limits::maxRate, 4, &ok);
     if (ok)
       saveRate(value, QDate::currentDate(), true);
   };
@@ -489,7 +490,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       } else if (usd->isChecked()) {
         display(saved > 0);
         if (saved > 0)
-          status->showMessage("Используется сохранённый курс", 6000);
+          status->showMessage("Используется сохранённый курс", Timing::savedRateNoticeMs);
         else if (QMessageBox::question(
                      &w, "Курс недоступен",
                      "Не удалось загрузить курс. Ввести его вручную?") ==
@@ -535,7 +536,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       auto packet = request.receiveDatagram();
       if (packet.senderAddress() != request.peerAddress() ||
           packet.senderPort() != request.peerPort() ||
-          packet.data().size() > 60000 ||
+          packet.data().size() > Limits::maxUdpBytes ||
           !QJsonDocument::fromJson(packet.data()).isArray())
         continue;
       deadline.stop();
@@ -569,7 +570,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       error("Не удалось отправить запрос.");
       return;
     }
-    deadline.start(30000);
+    deadline.start(Timing::listTimeoutMs);
     notify("Запрос отправлен. Подтвердите передачу в другом окне.");
   });
   QUdpSocket lan;
@@ -637,7 +638,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
           continue;
         const auto bytes = snapshot(items);
-        if (bytes.isEmpty() || bytes == "[]" || bytes.size() > 60000)
+        if (bytes.isEmpty() || bytes == "[]" || bytes.size() > Limits::maxUdpBytes)
           error("Для передачи нужен непустой список до 60 000 байт.");
         else if (lan.writeDatagram(bytes, packet.senderAddress(), packet.senderPort()) != bytes.size())
           error("Не удалось ответить на запрос.");
@@ -645,7 +646,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
           notify("Ответ отправлен. Подтвердите импорт у получателя.");
         continue;
       }
-      if (packet.data().size() <= 60000 &&
+      if (packet.data().size() <= Limits::maxUdpBytes &&
           QJsonDocument::fromJson(packet.data()).isArray())
         receive({}, packet.data(), packet.senderAddress().toString());
     }
@@ -658,7 +659,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     while (socket.hasPendingDatagrams()) {
       auto packet = socket.receiveDatagram();
       if (packet.senderAddress().isLoopback() &&
-          packet.data().size() <= 60000 &&
+          packet.data().size() <= Limits::maxUdpBytes &&
           QJsonDocument::fromJson(packet.data()).isArray())
         receive({}, packet.data(), QString("ID %1").arg(packet.senderPort()));
     }
@@ -713,23 +714,23 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     category->setCurrentText("Фрукты");
     pending->setChecked(true);
     search->setText("Рис");
-    if (filter.rowCount() || summary->total != 2 || summary->done != 1 ||
-        budget->total != 22500 || budget->paid != 4500 || budget->listTotal != 31500)
+    if (filter.rowCount() || summary->m_total != 2 || summary->m_done != 1 ||
+        budget->m_total != 22500 || budget->m_paid != 4500 || budget->m_listTotal != 31500)
       return 31;
     saveRate(90, QDate::currentDate(), true);
-    if (budget->total != 250 || budget->paid != 50 || budget->listTotal != 350)
+    if (budget->m_total != 250 || budget->m_paid != 50 || budget->m_listTotal != 350)
       return 32;
     display(false);
     pending->setChecked(false);
     search->clear();
     category->setCurrentIndex(0);
-    if (summary->total != 3 || budget->total != 31500)
+    if (summary->m_total != 3 || budget->m_total != 31500)
       return 33;
     category->setCurrentText("Фрукты");
     if (!QSqlQuery().exec("DELETE FROM items"))
       return 34;
     reload();
-    if (category->currentIndex() != 0 || budget->total || summary->total)
+    if (category->currentIndex() != 0 || budget->m_total || summary->m_total)
       return 35;
     Item x{"Молоко", "Напитки", 2, false, 8990};
     auto db = QSqlDatabase::database();
@@ -740,13 +741,13 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       return 14;
     saveRate(90, QDate::currentDate(), true);
     if (items.index(0, 5).data().toString() != "$1.00" ||
-        budget->total != 200 || items.at(0).price != 8990)
+        budget->m_total != 200 || items.at(0).price != 8990)
       return 22;
     rub->click();
-    if (budget->total != 17980 || items.rate != 0)
+    if (budget->m_total != 17980 || items.m_rate != 0)
       return 23;
     usd->click();
-    if (budget->total != 200)
+    if (budget->m_total != 200)
       return 24;
     rub->click();
     x.bought = true;
@@ -835,7 +836,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
         !items.reload() || items.rowCount() != 1 || items.at(0).quantity != 4)
       return 6;
     reload();
-    if (budget->total != 35960 || budget->paid != 35960)
+    if (budget->m_total != 35960 || budget->m_paid != 35960)
       return 16;
     if (!QSqlQuery().exec("DELETE FROM items") || !items.reload() ||
         items.rowCount())

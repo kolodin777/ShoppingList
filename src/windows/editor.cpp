@@ -1,13 +1,14 @@
 #include "editor.h"
+#include "core/constants.h"
 bool editItem(QWidget *parent, Item &x) {
   QDialog d(parent);
   d.setWindowTitle(x.name.isEmpty() ? "Новый товар" : "Изменить товар");
   QFormLayout form(&d);
   QLineEdit name(x.name), category(x.category);
-  name.setMaxLength(100);
-  category.setMaxLength(60);
+  name.setMaxLength(Limits::maxNameLength);
+  category.setMaxLength(Limits::maxCategoryLength);
   QSpinBox count;
-  count.setRange(1, 99999);
+  count.setRange(1, Limits::maxQuantity);
   count.setValue(x.quantity);
   QCheckBox bought("Уже куплено");
   bought.setChecked(x.bought);
@@ -46,14 +47,14 @@ bool editItem(QWidget *parent, Item &x) {
   price.setValidator(new QRegularExpressionValidator(
       QRegularExpression("[0-9]{1,6}([.,][0-9]{0,2})?"), &price));
   if (x.price)
-    price.setText(QString::number(x.price / 100.0, 'f', 2).replace('.', ','));
+    price.setText(QString::number(x.price / double(Money::minorUnitsPerMajor), 'f', 2).replace('.', ','));
   form.addRow("Цена за шт., ₽", &price);
   QLabel subtotal;
   subtotal.setMinimumHeight(36);
   form.addRow(&subtotal);
   auto cents = [&] {
     auto parts = price.text().split(QRegularExpression("[.,]"));
-    return parts.value(0).toInt() * 100 +
+    return parts.value(0).toInt() * Money::minorUnitsPerMajor +
            parts.value(1).leftJustified(2, '0').toInt();
   };
   form.addRow(&bought);
@@ -93,7 +94,7 @@ bool editItem(QWidget *parent, Item &x) {
   d.setMinimumWidth(390);
   save->setDefault(true);
   QPropertyAnimation fade(&d, "windowOpacity");
-  fade.setDuration(190);
+  fade.setDuration(Timing::editorFadeMs);
   fade.setStartValue(0.15);
   fade.setEndValue(1.0);
   fade.start();

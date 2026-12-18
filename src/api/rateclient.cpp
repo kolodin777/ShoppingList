@@ -1,8 +1,9 @@
 #include "rateclient.h"
+#include "core/constants.h"
 void requestRate(QNetworkAccessManager &net,
                  std::function<void(double, QDate)> done) {
   QNetworkRequest request(QUrl("https://www.cbr-xml-daily.ru/daily_json.js"));
-  request.setTransferTimeout(10000);
+  request.setTransferTimeout(Timing::rateTimeoutMs);
 
   auto reply = net.get(request);
   QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
@@ -13,7 +14,7 @@ void requestRate(QNetworkAccessManager &net,
     QDate date =
         QDate::fromString(obj["Date"].toString().left(10), Qt::ISODate);
     bool valid = reply->error() == QNetworkReply::NoError && date.isValid() &&
-                 value >= 0.01 && value <= 999999;
+                 value >= Limits::minRate && value <= Limits::maxRate;
     reply->deleteLater();
     done(valid ? value : 0, date);
   });

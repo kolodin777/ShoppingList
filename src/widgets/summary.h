@@ -2,17 +2,17 @@
 #include "models/items.h"
 class Summary : public QWidget {
 public:
-  QString category;
-  int total = 0, done = 0;
+  QString m_category;
+  int m_total = 0, m_done = 0;
   Summary();
   void paintEvent(QPaintEvent *) override;
 };
 
 class Budget : public QWidget {
 public:
-  bool dollars = false;
-  QString category;
-  qint64 total = 0, paid = 0, listTotal = 0;
+  bool m_dollars = false;
+  QString m_category;
+  qint64 m_total = 0, m_paid = 0, m_listTotal = 0;
   Budget() {
     setMinimumHeight(94);
     setMinimumWidth(420);

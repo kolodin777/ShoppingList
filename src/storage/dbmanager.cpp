@@ -1,4 +1,5 @@
 #include "dbmanager.h"
+#include "core/constants.h"
 bool initialize(QString path) {
   auto db = QSqlDatabase::addDatabase("QSQLITE");
   db.setDatabaseName(path);
@@ -6,17 +7,17 @@ bool initialize(QString path) {
     return false;
   QSqlQuery q(db);
   if (!q.exec(
-          "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY "
+          QString("CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY "
           "AUTOINCREMENT,name TEXT NOT NULL,category TEXT NOT NULL,quantity "
-          "INTEGER CHECK(quantity BETWEEN 1 AND 99999),bought INTEGER DEFAULT "
+          "INTEGER CHECK(quantity BETWEEN 1 AND %1),bought INTEGER DEFAULT "
           "0,price INTEGER NOT NULL CHECK(typeof(price)='integer' AND price "
-          "BETWEEN 1 AND 99999999))"))
+          "BETWEEN 1 AND %2))").arg(Limits::maxQuantity).arg(Limits::maxPriceKopecks)))
     return false;
   if (!db.record("items").contains("price")) {
     // Only the original demo rows receive estimated prices automatically.
-    if (!q.exec("ALTER TABLE items ADD COLUMN price INTEGER "
+    if (!q.exec(QString("ALTER TABLE items ADD COLUMN price INTEGER "
                 "CHECK(typeof(price)='integer' AND price BETWEEN 1 AND "
-                "99999999 OR price IS NULL)"))
+                "%1 OR price IS NULL)").arg(Limits::maxPriceKopecks)))
       return false;
     QFile sample(":/starter.json");
     if (!sample.open(QIODevice::ReadOnly))
@@ -41,13 +42,13 @@ bool initialize(QString path) {
       bool ok = false;
       double value = QInputDialog::getDouble(
           nullptr, "Укажите цену", row.second + " · цена за единицу, ₽", 1,
-          0.01, 999999.99, 2, &ok);
+          0.01, Limits::maxPriceKopecks / double(Money::minorUnitsPerMajor), 2, &ok);
       if (!ok) {
         db.rollback();
         return false;
       }
       q.prepare("UPDATE items SET price=? WHERE id=?");
-      q.addBindValue(qRound(value * 100));
+      q.addBindValue(qRound(value * Money::minorUnitsPerMajor));
       q.addBindValue(row.first);
       if (!q.exec())
         return false;
@@ -126,7 +127,7 @@ QString mergeDuplicates(QSqlDatabase db) {
       groups.insert(key, {id, n});
       continue;
     }
-    if (n > 99999 - it->count)
+    if (n > Limits::maxQuantity - it->count)
       return QString("«%1» — после объединения получится больше 99 999 единиц. "
                      "Изменения отменены.")
           .arg(q.value(1).toString());
@@ -164,9 +165,9 @@ QString importData(QPromise<QString> &progress, QString path, QString file,
     QFile input(file);
     if (!input.open(QIODevice::ReadOnly))
       return input.errorString();
-    bytes = input.read(16000001);
+    bytes = input.read(Limits::maxJsonBytes + 1);
   }
-  if (bytes.size() > 16000000)
+  if (bytes.size() > Limits::maxJsonBytes)
     return "Файл больше 16 МБ";
   auto doc = QJsonDocument::fromJson(bytes);
   if (!doc.isArray() || doc.array().isEmpty())
@@ -181,14 +182,14 @@ QString importData(QPromise<QString> &progress, QString path, QString file,
     Item x{obj["name"].toString().trimmed(),
            obj["category"].toString().trimmed(), obj["quantity"].toInt(),
            obj["bought"].toBool(), obj["priceKopecks"].toInt()};
-    if (x.price < 1 || x.price > 99999999) {
+    if (x.price < 1 || x.price > Limits::maxPriceKopecks) {
       db.rollback();
       return QString("Позиция %1. Укажите цену в копейках от 1 до 99 999 999 в "
                      "поле priceKopecks. Импорт отменён.")
           .arg(i + 1);
     }
-    if (x.name.isEmpty() || x.category.isEmpty() || x.name.size() > 100 ||
-        x.category.size() > 60 || x.quantity < 1 || x.quantity > 99999 ||
+    if (x.name.isEmpty() || x.category.isEmpty() || x.name.size() > Limits::maxNameLength ||
+        x.category.size() > Limits::maxCategoryLength || x.quantity < 1 || x.quantity > Limits::maxQuantity ||
         !obj["bought"].isBool() || !writeItem(db, x)) {
       db.rollback();
       return QString("Ошибка в позиции %1 или база занята. Импорт отменён.")

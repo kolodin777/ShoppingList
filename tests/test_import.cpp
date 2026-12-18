@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
       !saveAndMerge(db, {" buns ", "BAKERY", 2, false, 3590}).isEmpty() ||
       !rows.reload() || rows.rowCount() != 1 || rows.at(0).quantity != 6)
     return 10;
-  rows.rate = 83.3;
+  rows.m_rate = 83.3;
   if (rows.index(0, 5).data().toString() != "$0.43" ||
       rows.index(0, 6).data().toString() != "$2.58")
     return 11;
