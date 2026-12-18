@@ -18,5 +18,8 @@ int main() {
   const Item bulk{"Bulk", "Food", 99999, false, 99999999};
   if (bulk.amount() != 9999899900001LL)
     return 4;
+  const Item buns{"Buns", "Bakery", 6, false, 3590};
+  if (buns.amount(83.3) != 258 || buns.amount() != 21540)
+    return 5;
   return 0;
 }

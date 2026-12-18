@@ -61,7 +61,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       QMessageBox::critical(&w, "SQLite", "Не удалось открыть базу " + path);
     return 1;
   }
-  if (app.arguments().contains("--merge-existing")) {
+  if (!test && !demo) {
     auto db = QSqlDatabase::database();
     if (!db.transaction() || !mergeDuplicates(db).isEmpty() || !db.commit()) {
       db.rollback();
@@ -226,9 +226,9 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       auto x = items.at(i);
       groups.insert(x.category);
       summary->done += x.bought;
-      budget->total += converted(x.amount(), items.rate);
+      budget->total += x.amount(items.rate);
       if (x.bought)
-        budget->paid += converted(x.amount(), items.rate);
+        budget->paid += x.amount(items.rate);
     }
     summary->update();
     budget->update();
@@ -271,6 +271,15 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     reload();
     notify(message);
   };
+  auto save = [&](const Item &item, int key, const QString &message) {
+    auto issue = saveAndMerge(QSqlDatabase::database(), item, key);
+    if (!issue.isEmpty()) {
+      error(issue);
+      return;
+    }
+    reload();
+    notify(message);
+  };
   auto edit = [&](bool add) {
     int i = add ? -1 : selected();
     if (!add && i < 0)
@@ -286,8 +295,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     search->clear();
     category->setCurrentIndex(0);
     pending->setChecked(false);
-    changed(writeItem(QSqlDatabase::database(), x, key),
-            add ? "Товар добавлен" : "Товар изменён");
+    save(x, key, add ? "Товар добавлен" : "Товар изменён");
   };
   Keys keys;
   keys.edit = [&] { edit(false); };
@@ -312,7 +320,7 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       return;
     auto x = items.at(i);
     x.bought = !x.bought;
-    changed(writeItem(QSqlDatabase::database(), x, id(i)), "Статус изменён");
+    save(x, id(i), "Статус изменён");
   };
   table->installEventFilter(&keys);
   action("Добавить", "Ctrl+N", [&] {

@@ -73,8 +73,7 @@ bool editItem(QWidget *parent, Item &x) {
         value > 0
             ? "Сумма    " + money(qint64(count.value()) * value) +
                   (rate > 0 ? "   ≈ " +
-                                  money(converted(qint64(count.value()) * value,
-                                                  rate),
+                                  money(converted(value, rate) * count.value(),
                                         true)
                             : QString())
             : (price.text().isEmpty() ? "Укажите цену за единицу"

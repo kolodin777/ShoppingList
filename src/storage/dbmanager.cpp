@@ -82,6 +82,19 @@ bool writeItem(QSqlDatabase db, const Item &x, int id) {
     q.addBindValue(id);
   return q.exec() && q.numRowsAffected() == 1;
 }
+QString saveAndMerge(QSqlDatabase db, const Item &item, int id) {
+  if (!db.transaction())
+    return db.lastError().text();
+  QString issue = writeItem(db, item, id)
+                      ? mergeDuplicates(db)
+                      : QString("Не удалось сохранить товар.");
+  if (issue.isEmpty() && !db.commit())
+    issue = db.lastError().text();
+  if (!issue.isEmpty())
+    db.rollback();
+  return issue;
+}
+
 QByteArray snapshot(const Items &items) {
   QJsonArray a;
   for (int i = 0; i < items.rowCount(); ++i)

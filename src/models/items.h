@@ -10,7 +10,9 @@ struct Item {
   int quantity;
   bool bought;
   int price = 0;
-  qint64 amount() const { return qint64(price) * quantity; }
+  qint64 amount(double rate = 0) const {
+    return converted(price, rate) * quantity;
+  }
   QJsonObject json() const {
     return {{"name", name},
             {"category", category},

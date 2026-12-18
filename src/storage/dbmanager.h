@@ -11,3 +11,4 @@ void worker(QPromise<QString> &p, QString path, QString file, QByteArray bytes);
 bool seedFirstList();
 
 QString mergeDuplicates(QSqlDatabase db);
+QString saveAndMerge(QSqlDatabase db, const Item &item, int id = 0);

@@ -46,5 +46,34 @@ int main(int argc, char **argv) {
   if (add({Item{"Tea", "Food", 99999, false, 4900}.json()}).isEmpty() ||
       !valid())
     return 8;
+  auto db = QSqlDatabase::database();
+  if (!QSqlQuery().exec("DELETE FROM items"))
+    return 9;
+  Item buns{"Buns", "Bakery", 4, false, 3590};
+  if (!saveAndMerge(db, buns).isEmpty() ||
+      !saveAndMerge(db, {" buns ", "BAKERY", 2, false, 3590}).isEmpty() ||
+      !rows.reload() || rows.rowCount() != 1 || rows.at(0).quantity != 6)
+    return 10;
+  rows.rate = 83.3;
+  if (rows.index(0, 5).data().toString() != "$0.43" ||
+      rows.index(0, 6).data().toString() != "$2.58")
+    return 11;
+  buns.bought = true;
+  if (!saveAndMerge(db, buns).isEmpty() || !rows.reload() || rows.rowCount() != 2)
+    return 12;
+  QSqlQuery last("SELECT max(id) FROM items");
+  if (!last.next())
+    return 13;
+  int key = last.value(0).toInt();
+  last.finish();
+  buns.bought = false;
+  buns.quantity = 99999;
+  if (saveAndMerge(db, buns, key).isEmpty() || !rows.reload() ||
+      rows.rowCount() != 2 || rows.at(0).quantity + rows.at(1).quantity != 10)
+    return 14;
+  buns.quantity = 4;
+  if (!saveAndMerge(db, buns, key).isEmpty() || !rows.reload() ||
+      rows.rowCount() != 1 || rows.at(0).quantity != 10)
+    return 15;
   return 0;
 }

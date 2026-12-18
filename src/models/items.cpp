@@ -28,10 +28,11 @@ Item Items::at(int i) const {
 }
 QVariant Items::data(const QModelIndex &i, int role) const {
   if (i.column() >= 5) {
-    if (role == Qt::DisplayRole)
-      return money(
-          converted(QSqlTableModel::data(i, Qt::EditRole).toLongLong(), rate),
-          rate > 0);
+    if (role == Qt::DisplayRole) {
+      auto item = at(i.row());
+      return money(i.column() == 5 ? converted(item.price, rate)
+                                   : item.amount(rate), rate > 0);
+    }
     if (role == Qt::TextAlignmentRole)
       return int(Qt::AlignRight | Qt::AlignVCenter);
     if (role == Qt::FontRole && i.column() == 6) {
