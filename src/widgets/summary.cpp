@@ -21,9 +21,12 @@ void Summary::paintEvent(QPaintEvent *) {
   f.setPixelSize(14);
   f.setBold(false);
   p.setFont(f);
-  p.drawText(80, 57,
-             total ? QString("Куплено %1 из %2 позиций").arg(done).arg(total)
-                   : "Нажмите «Добавить», чтобы начать");
+  QString caption = total ? QString("Куплено %1 из %2 позиций").arg(done).arg(total)
+                          : "Нажмите «Добавить», чтобы начать";
+  if (!category.isEmpty())
+    caption += " · " + category;
+  p.drawText(80, 57, p.fontMetrics().elidedText(caption, Qt::ElideRight,
+                                               qMax(0, width() - 84)));
 }
 
 void Budget::paintEvent(QPaintEvent *) {
@@ -35,6 +38,10 @@ void Budget::paintEvent(QPaintEvent *) {
   p.setBrush(bg);
   p.setPen(Qt::NoPen);
   p.drawRoundedRect(rect(), 16, 16);
+  const bool scoped = !category.isEmpty();
+  const QString title = scoped ? "Итого по категории «" + category + "»"
+                               : "Итого по списку";
+  const QString comparison = "Весь список  " + money(listTotal, dollars);
   auto draw = [&](int left, int right, QString label, qint64 amount,
                   bool primary) {
     int pad = width() > 650 ? 24 : 12;
@@ -43,7 +50,9 @@ void Budget::paintEvent(QPaintEvent *) {
     f.setPixelSize(14);
     p.setFont(f);
     p.setPen(QColor("#c1e6d9"));
-    p.drawText(left + pad, 28, label);
+    const int offset = scoped && !primary ? 8 : 0;
+    p.drawText(left + pad, 28 + offset,
+               p.fontMetrics().elidedText(label, Qt::ElideRight, space));
     f.setWeight(QFont::DemiBold);
     f.setPixelSize(primary ? 29 : 22);
     QString text = money(amount, dollars);
@@ -52,18 +61,27 @@ void Budget::paintEvent(QPaintEvent *) {
       f.setPixelSize(f.pixelSize() - 1);
     p.setFont(f);
     p.setPen(QColor(primary ? "#ffffff" : "#a1f2cf"));
-    p.drawText(left + pad, 65,
+    p.drawText(left + pad, 65 + offset,
                QFontMetrics(f).elidedText(text, Qt::ElideRight, space));
+    if (primary && scoped) {
+      f.setPixelSize(13);
+      f.setWeight(QFont::Normal);
+      p.setFont(f);
+      p.setPen(QColor("#c1e6d9"));
+      p.drawText(left + pad, 89,
+                 p.fontMetrics().elidedText(comparison, Qt::ElideRight, space));
+    }
     if (left) {
       p.setPen(QColor(255, 255, 255, 50));
       p.drawLine(left, 20, left, height() - 20);
     }
   };
-  int a = width() * 36 / 100, b = width() * 68 / 100;
-  draw(0, a, "Итого по списку", total, true);
+  int a = width() * (scoped ? 42 : 36) / 100;
+  int b = (width() + a) / 2;
+  draw(0, a, title, total, true);
   draw(a, b, "Куплено", paid, false);
   draw(b, width(), "Осталось", total - paid, false);
-  setToolTip("Итого " + money(total, dollars) + " · Куплено " +
+  setToolTip(title + " " + money(total, dollars) + " · Куплено " +
              money(paid, dollars) + " · Осталось " +
-             money(total - paid, dollars));
+             money(total - paid, dollars) + (scoped ? "\n" + comparison : QString()));
 }

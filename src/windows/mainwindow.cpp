@@ -203,12 +203,37 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     notify(s);
     QMessageBox::warning(&w, "Список покупок", s);
   };
+  struct Totals {
+    int count = 0, bought = 0;
+    qint64 total = 0, paid = 0;
+    void add(const Item &item, double rate) {
+      auto amount = item.amount(rate);
+      ++count;
+      total += amount;
+      if (item.bought) {
+        ++bought;
+        paid += amount;
+      }
+    }
+  };
+  Totals all;
+  QMap<QString, Totals> groups;
   auto apply = [&] {
     filter.text = search->text().trimmed();
     filter.group =
         category->currentIndex() > 0 ? category->currentText() : QString();
     filter.pending = pending->isChecked();
     filter.refresh();
+    const auto selectedTotals = filter.group.isEmpty() ? all : groups.value(filter.group);
+    summary->category = budget->category = filter.group;
+    summary->total = selectedTotals.count;
+    summary->done = selectedTotals.bought;
+    budget->total = selectedTotals.total;
+    budget->paid = selectedTotals.paid;
+    budget->listTotal = all.total;
+    budget->setMinimumHeight(filter.group.isEmpty() ? 94 : 110);
+    summary->update();
+    budget->update();
   };
   QObject::connect(search, &QLineEdit::textChanged, apply);
   QObject::connect(category, &QComboBox::currentIndexChanged, apply);
@@ -218,26 +243,18 @@ int runWindow(QApplication &app, const QString &dataRoot) {
       error(items.lastError().text());
       return;
     }
-    QSet<QString> groups;
-    summary->total = items.rowCount();
-    summary->done = 0;
-    budget->total = budget->paid = 0;
-    for (int i = 0; i < items.rowCount(); i++) {
-      auto x = items.at(i);
-      groups.insert(x.category);
-      summary->done += x.bought;
-      budget->total += x.amount(items.rate);
-      if (x.bought)
-        budget->paid += x.amount(items.rate);
+    all = {};
+    groups.clear();
+    for (int i = 0; i < items.rowCount(); ++i) {
+      const auto item = items.at(i);
+      all.add(item, items.rate);
+      groups[item.category].add(item, items.rate);
     }
-    summary->update();
-    budget->update();
     auto old = filter.group;
     QSignalBlocker block(category);
     category->clear();
     category->addItem("Все категории");
-    auto names = groups.values();
-    names.sort();
+    const auto names = groups.keys();
     category->addItems(names);
     category->setCurrentIndex(names.indexOf(old) + 1);
     apply();
@@ -293,7 +310,8 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     if (!editItem(&w, x))
       return;
     search->clear();
-    category->setCurrentIndex(0);
+    if (x.category != filter.group)
+      category->setCurrentIndex(0);
     pending->setChecked(false);
     save(x, key, add ? "Товар добавлен" : "Товар изменён");
   };
@@ -654,6 +672,10 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     w.show();
     app.processEvents();
     w.grab().save("budget.png");
+    category->setCurrentText("Фрукты");
+    app.processEvents();
+    w.grab().save("category.png");
+    category->setCurrentIndex(0);
     saveRate(90, QDate::currentDate(), true);
     app.processEvents();
     w.grab().save("usd.png");
@@ -683,6 +705,32 @@ int runWindow(QApplication &app, const QString &dataRoot) {
     transfer->trigger();
     if (!opened)
       return 12;
+    if (!writeItem(QSqlDatabase::database(), {"Яблоко", "Фрукты", 2, false, 9000}) ||
+        !writeItem(QSqlDatabase::database(), {"Груша", "Фрукты", 1, true, 4500}) ||
+        !writeItem(QSqlDatabase::database(), {"Рис", "Крупы", 1, false, 9000}))
+      return 30;
+    reload();
+    category->setCurrentText("Фрукты");
+    pending->setChecked(true);
+    search->setText("Рис");
+    if (filter.rowCount() || summary->total != 2 || summary->done != 1 ||
+        budget->total != 22500 || budget->paid != 4500 || budget->listTotal != 31500)
+      return 31;
+    saveRate(90, QDate::currentDate(), true);
+    if (budget->total != 250 || budget->paid != 50 || budget->listTotal != 350)
+      return 32;
+    display(false);
+    pending->setChecked(false);
+    search->clear();
+    category->setCurrentIndex(0);
+    if (summary->total != 3 || budget->total != 31500)
+      return 33;
+    category->setCurrentText("Фрукты");
+    if (!QSqlQuery().exec("DELETE FROM items"))
+      return 34;
+    reload();
+    if (category->currentIndex() != 0 || budget->total || summary->total)
+      return 35;
     Item x{"Молоко", "Напитки", 2, false, 8990};
     auto db = QSqlDatabase::database();
     if (!writeItem(db, x) || !items.reload() || items.rowCount() != 1)
